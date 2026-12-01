@@ -78,12 +78,19 @@ basicAuth := auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{
 
 // JWT Authentication
 jwtAuth := auth.AllowBearerTokenUser(auth.AllowBearerTokenUserOptions{
-    ParseOptions: []jwt.ParseOption{jwt.WithKey(jwa.HS256, []byte("secret"))},
+    ParseOptions: []jwt.ParseOption{jwt.WithKey(jwa.HS256(), []byte("secret"))},
+})
+
+// JWT Authentication against a remote JWK Set (keys looked up by "kid")
+jwksAuth := auth.AllowBearerTokenUser(auth.AllowBearerTokenUserOptions{
+    ParseOptions: []jwt.ParseOption{jwt.WithKeyProvider(
+        auth.NewRemoteKeySetProvider("https://issuer.example/.well-known/jwks.json", nil),
+    )},
 })
 
 // Authorization Middleware
 r.Use(auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
-    AuthorizationFns: []auth.AuthorizationFn{basicAuth, jwtAuth},
+    AuthorizationFns: []auth.AuthorizationFn{basicAuth, jwtAuth, jwksAuth},
 }))
 
 // Permission Middleware
@@ -293,7 +300,8 @@ func SetupMiddleware(r chi.Router) {
 - `github.com/go-chi/chi/v5` - HTTP router
 - `github.com/go-chi/render` - Response rendering
 - `go.opentelemetry.io/otel` - Observability
-- `github.com/lestrrat-go/jwx/v3` - JWT handling
+- `github.com/lestrrat-go/jwx/v4` - JWT handling
+- `github.com/jwx-go/jwkfetch/v4` - JWK Set fetching
 - `github.com/StephanHCB/go-autumn-logging` - Logging framework
 
 ## License

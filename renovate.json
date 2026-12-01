@@ -3,5 +3,9 @@
   "extends": [
     "config:recommended"
   ],
-  "semanticCommits": "enabled"
+  "semanticCommits": "enabled",
+  "postUpdateOptions": [
+    "gomodTidy",
+    "gomodUpdateImportPaths"
+  ]
 }
