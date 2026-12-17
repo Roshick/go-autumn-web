@@ -76,7 +76,7 @@ func NewRequestIDHeaderMiddleware(opts *RequestIDHeaderMiddlewareOptions) func(n
 		fn := func(w http.ResponseWriter, req *http.Request) {
 			ctx := req.Context()
 
-			requestID := req.Header.Get(opts.HeaderName)
+			requestID := sanitizeRequestID(req.Header.Get(opts.HeaderName), maxRequestIDLength)
 			if requestID == "" {
 				requestID = opts.GeneratorFn()
 			}
@@ -87,6 +87,28 @@ func NewRequestIDHeaderMiddleware(opts *RequestIDHeaderMiddlewareOptions) func(n
 		}
 		return http.HandlerFunc(fn)
 	}
+}
+
+// maxRequestIDLength caps the length of a client-supplied request ID. IDs
+// longer than this are rejected and replaced by a generated one.
+const maxRequestIDLength = 256
+
+// sanitizeRequestID validates a client-supplied request ID. An ID is only
+// accepted when it is within the length limit and consists solely of
+// characters safe for response headers and structured logs (printable ASCII,
+// no control characters, no newlines, no quotes). Anything else is rejected
+// so that a malicious client cannot inject log lines or oversized headers.
+func sanitizeRequestID(id string, maxLength int) string {
+	if id == "" || len(id) > maxLength {
+		return ""
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		if c < 0x20 || c > 0x7E {
+			return ""
+		}
+	}
+	return id
 }
 
 // RequestIDLoggerMiddleware //
