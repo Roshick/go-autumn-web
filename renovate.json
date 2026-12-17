@@ -5,13 +5,9 @@
     ":automergePatch",
     ":automergeMinor"
   ],
-  "automergeType": "pr",
   "semanticCommits": "enabled",
-  "packageRules": [
-    {
-      "description": "Go module bumps are treated as fixes so go-semantic-release cuts patch releases",
-      "matchManagers": ["gomod"],
-      "semanticCommitType": "fix"
-    }
+  "postUpdateOptions": [
+    "gomodTidy",
+    "gomodUpdateImportPaths"
   ]
 }
