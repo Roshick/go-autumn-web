@@ -120,6 +120,37 @@ func NewAuthorizationMiddleware(opts *AuthorizationMiddlewareOptions) func(next 
 
 // ContextJWTMiddleware //
 
+// ContextJWTMiddleware parses the bearer token of a request and puts the
+// resulting JWT into the request context (see ContextWithJWT and
+// JWTFromContext).
+//
+// # Security: this middleware intentionally does NOT verify the token
+//
+// It parses with jwt.WithVerify(false) by design: cryptographic verification
+// is the responsibility of AuthorizationMiddleware combined with a verifying
+// AuthorizationFn such as AllowBearerTokenUser with jwt.WithKey or
+// jwt.WithKeyProvider parse options. The intended composition fails closed:
+//
+//	r.Use(auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
+//	    AuthorizationFns: []auth.AuthorizationFn{
+//	        auth.AllowBearerTokenUser(auth.AllowBearerTokenUserOptions{
+//	            ParseOptions: []jwt.ParseOption{jwt.WithKey(jwa.HS256(), key)},
+//	        }),
+//	    },
+//	}))
+//	r.Use(auth.NewContextJWTMiddleware(nil))
+//	// handlers then call auth.JWTFromContext(req.Context())
+//
+// Because the verifying middleware runs first, any request whose token
+// cannot be cryptographically verified is rejected before reaching handlers,
+// so claims read from the context are verified.
+//
+// DO NOT use NewContextJWTMiddleware on its own for authorization or trust
+// decisions: used alone it places unverified claims (including forged
+// signatures and alg=none tokens) into the request context. It exists solely
+// to avoid re-parsing an already verified token. Note that jwx still
+// enforces time-based claims (e.g. "exp") even with WithVerify(false), so an
+// expired token is rejected by this middleware even when unverified.
 type ContextJWTMiddlewareOptions struct {
 	ErrorResponse render.Renderer
 }

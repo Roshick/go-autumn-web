@@ -104,6 +104,36 @@ r.Use(auth.NewPermissionMiddleware(&auth.PermissionMiddlewareOptions{
 }))
 ```
 
+#### ⚠️ JWT verification and `ContextJWTMiddleware`
+
+`NewContextJWTMiddleware` only **parses** the bearer token and puts it into
+the request context (`auth.JWTFromContext`) — it does **not** verify the
+signature. This is by design: it exists so handlers do not have to re-parse an
+already verified token.
+
+**Verification is done by `AuthorizationMiddleware` with a verifying
+`AllowBearerTokenUser`** (i.e. `jwt.WithKey(...)` or
+`jwt.WithKeyProvider(...)` in the parse options). Compose them in that order
+and the pipeline fails closed — unverified tokens never reach your handlers:
+
+```go
+// 1. Verify the token cryptographically (rejects forged / unsigned tokens)
+r.Use(auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
+    AuthorizationFns: []auth.AuthorizationFn{
+        auth.AllowBearerTokenUser(auth.AllowBearerTokenUserOptions{
+            ParseOptions: []jwt.ParseOption{jwt.WithKey(jwa.HS256(), []byte("secret"))},
+        }),
+    },
+}))
+
+// 2. Put the (now verified) token into the request context
+r.Use(auth.NewContextJWTMiddleware(nil))
+```
+
+Never make authorization or trust decisions based on a token placed in the
+context by `ContextJWTMiddleware` **without** a verifying authorization
+function in front of it.
+
 ### 🔒 Security (`security`)
 
 CORS middleware with secure defaults and comprehensive security headers.
