@@ -71,6 +71,9 @@ func TestRemoteKeySetProviderUnknownKeyID(t *testing.T) {
 
 	_, err := jwt.Parse(signToken(t, priv), jwt.WithKeyProvider(provider))
 	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrRemoteKeySetKeyNotFound,
+		"unknown kid must be detectable via errors.Is so callers can distinguish key rotation from other failures")
+	assert.Contains(t, err.Error(), "key-1")
 }
 
 func TestRemoteKeySetProviderMissingKeyID(t *testing.T) {
@@ -80,6 +83,7 @@ func TestRemoteKeySetProviderMissingKeyID(t *testing.T) {
 
 	_, err := jwt.Parse(signToken(t, priv), jwt.WithKeyProvider(provider))
 	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrRemoteKeySetKeyIDMissing)
 }
 
 func TestRemoteKeySetProviderDefaultFetcherIsWhitelisted(t *testing.T) {

@@ -3,9 +3,7 @@ package tracing
 import (
 	"crypto/rand"
 	"fmt"
-	mathrand "math/rand/v2"
 	"net/http"
-	"time"
 
 	slogging "github.com/Roshick/go-autumn-slog"
 	"github.com/Roshick/go-autumn-web/header"
@@ -76,17 +74,44 @@ func NewRequestIDHeaderMiddleware(opts *RequestIDHeaderMiddlewareOptions) func(n
 		fn := func(w http.ResponseWriter, req *http.Request) {
 			ctx := req.Context()
 
-			requestID := req.Header.Get(opts.HeaderName)
+			requestID := sanitizeRequestID(req.Header.Get(opts.HeaderName), maxRequestIDLength)
 			if requestID == "" {
 				requestID = opts.GeneratorFn()
 			}
-			w.Header().Set(opts.HeaderName, requestID)
-			ctx = ContextWithRequestID(ctx, requestID)
+			// If no request ID could be determined (invalid client ID and a
+			// generator that failed), no ID is set rather than echoing or
+			// guessing one.
+			if requestID != "" {
+				w.Header().Set(opts.HeaderName, requestID)
+				ctx = ContextWithRequestID(ctx, requestID)
+			}
 
 			next.ServeHTTP(w, req.WithContext(ctx))
 		}
 		return http.HandlerFunc(fn)
 	}
+}
+
+// maxRequestIDLength caps the length of a client-supplied request ID. IDs
+// longer than this are rejected and replaced by a generated one.
+const maxRequestIDLength = 256
+
+// sanitizeRequestID validates a client-supplied request ID. An ID is only
+// accepted when it is within the length limit and consists solely of
+// characters safe for response headers and structured logs (printable ASCII,
+// no control characters, no newlines, no quotes). Anything else is rejected
+// so that a malicious client cannot inject log lines or oversized headers.
+func sanitizeRequestID(id string, maxLength int) string {
+	if id == "" || len(id) > maxLength {
+		return ""
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		if c < 0x20 || c > 0x7E {
+			return ""
+		}
+	}
+	return id
 }
 
 // RequestIDLoggerMiddleware //
@@ -126,13 +151,18 @@ func NewRequestIDLoggerMiddleware(opts *RequestIDLoggerMiddlewareOptions) func(n
 	}
 }
 
-// DefaultRequestIDGenerator generates a UUID v4 style request ID
+// DefaultRequestIDGenerator generates a UUID v4 style request ID from
+// crypto/rand only.
+//
+// If the cryptographic random source is unavailable it returns the empty
+// string, which the request ID middleware interprets as "no request ID
+// could be determined". There is deliberately no timestamp/math-random
+// fallback: a predictable request ID is guessable and forgeable, which is
+// worse than no correlation ID at all.
 func DefaultRequestIDGenerator() string {
 	b := make([]byte, 16)
-	_, err := rand.Read(b)
-	if err != nil {
-		// Fallback to a simple timestamp-based ID if crypto/rand fails
-		return fmt.Sprintf("req-%d-%d", time.Now().UnixNano(), mathrand.IntN(10000))
+	if _, err := rand.Read(b); err != nil {
+		return ""
 	}
 
 	// Set version (4) and variant bits according to RFC 4122

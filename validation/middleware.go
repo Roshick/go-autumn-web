@@ -13,21 +13,48 @@ import (
 
 type ContextRequestBodyMiddlewareOptions struct {
 	ErrorResponse render.Renderer
+	// MaxBodyBytes limits the size of the request body that is read and
+	// decoded. Requests with a larger body are rejected. Zero or negative
+	// values fall back to the default (1 MiB).
+	MaxBodyBytes int64
 }
 
 func DefaultContextRequestBodyMiddlewareOptions() *ContextRequestBodyMiddlewareOptions {
 	return &ContextRequestBodyMiddlewareOptions{
 		ErrorResponse: weberrors.NewInvalidRequestBodyResponse(),
+		MaxBodyBytes:  DefaultMaxBodyBytes,
 	}
 }
 
-func NewContextRequestBodyMiddleware[B any](opts *ContextRequestBodyMiddlewareOptions) func(next http.Handler) http.Handler {
+// DefaultMaxBodyBytes is the default request body size limit (1 MiB) applied
+// by ContextRequestBodyMiddleware.
+const DefaultMaxBodyBytes int64 = 1 << 20
+
+// withContextRequestBodyMiddlewareDefaults returns an options struct that is
+// never nil and whose zero-valued fields are filled with the defaults, so a
+// caller-supplied zero-value struct cannot silently disable the body size
+// limit or panic on a nil error response.
+func withContextRequestBodyMiddlewareDefaults(opts *ContextRequestBodyMiddlewareOptions) *ContextRequestBodyMiddlewareOptions {
+	defaults := DefaultContextRequestBodyMiddlewareOptions()
 	if opts == nil {
-		opts = DefaultContextRequestBodyMiddlewareOptions()
+		return defaults
 	}
+	effective := *opts
+	if effective.ErrorResponse == nil {
+		effective.ErrorResponse = defaults.ErrorResponse
+	}
+	if effective.MaxBodyBytes <= 0 {
+		effective.MaxBodyBytes = defaults.MaxBodyBytes
+	}
+	return &effective
+}
+
+func NewContextRequestBodyMiddleware[B any](opts *ContextRequestBodyMiddlewareOptions) func(next http.Handler) http.Handler {
+	opts = withContextRequestBodyMiddlewareDefaults(opts)
 
 	return func(next http.Handler) http.Handler {
 		fn := func(w http.ResponseWriter, req *http.Request) {
+			req.Body = http.MaxBytesReader(w, req.Body, opts.MaxBodyBytes)
 			body := new(B)
 			if err := json.NewDecoder(req.Body).Decode(body); err != nil {
 				if err = render.Render(w, req, opts.ErrorResponse); err != nil {

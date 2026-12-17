@@ -9,6 +9,7 @@ const (
 	LogFieldEventDuration  = "event-duration"
 	LogFieldLogger         = "logger"
 	LogFieldStackTrace     = "stack-trace"
+	LogFieldPanicValue     = "panic-value"
 	LogFieldTraceID        = "trace-id"
 	LogFieldSpanID         = "span-id"
 )

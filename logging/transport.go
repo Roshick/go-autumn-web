@@ -29,13 +29,27 @@ func DefaultRequestLoggerTransportOptions() *RequestLoggerTransportOptions {
 	}
 }
 
+// withRequestLoggerTransportDefaults returns an options struct that is never
+// nil and whose zero-valued fields are filled with the defaults, so a
+// caller-supplied zero-value struct cannot silently disable warning-level
+// logging (a zero threshold would log every request as a warning).
+func withRequestLoggerTransportDefaults(opts *RequestLoggerTransportOptions) *RequestLoggerTransportOptions {
+	defaults := DefaultRequestLoggerTransportOptions()
+	if opts == nil {
+		return defaults
+	}
+	effective := *opts
+	if effective.WarningStatusCodeThreshold <= 0 {
+		effective.WarningStatusCodeThreshold = defaults.WarningStatusCodeThreshold
+	}
+	return &effective
+}
+
 func NewRequestLoggerTransport(rt http.RoundTripper, opts *RequestLoggerTransportOptions) *RequestLoggerTransport {
 	if rt == nil {
 		rt = http.DefaultTransport
 	}
-	if opts == nil {
-		opts = DefaultRequestLoggerTransportOptions()
-	}
+	opts = withRequestLoggerTransportDefaults(opts)
 
 	return &RequestLoggerTransport{
 		base: rt,

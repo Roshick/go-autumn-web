@@ -55,7 +55,7 @@ func TestNewCORSMiddleware(t *testing.T) {
 		assert.NotEmpty(t, rr.Header().Get("Access-Control-Expose-Headers"))
 	})
 
-	t.Run("OPTIONS request", func(t *testing.T) {
+	t.Run("plain OPTIONS request reaches handler", func(t *testing.T) {
 		opts := DefaultCORSMiddlewareOptions()
 		middleware := NewCORSMiddleware(opts)
 
@@ -69,14 +69,35 @@ func TestNewCORSMiddleware(t *testing.T) {
 
 		middleware(testHandler).ServeHTTP(rr, req)
 
-		// Handler should not be called for OPTIONS requests
+		// Plain OPTIONS requests (no Access-Control-Request-Method) are not
+		// preflights and must fall through to the handler.
+		assert.True(t, handlerCalled)
+		assert.Empty(t, rr.Header().Get("Access-Control-Max-Age"))
+	})
+
+	t.Run("preflight request is answered with 204", func(t *testing.T) {
+		opts := DefaultCORSMiddlewareOptions()
+		middleware := NewCORSMiddleware(opts)
+
+		handlerCalled := false
+		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			handlerCalled = true
+		})
+
+		req := httptest.NewRequest(http.MethodOptions, "/", nil)
+		req.Header.Set("Access-Control-Request-Method", http.MethodPost)
+		rr := httptest.NewRecorder()
+
+		middleware(testHandler).ServeHTTP(rr, req)
+
+		// Handler should not be called for real preflights
 		assert.False(t, handlerCalled)
-		assert.Equal(t, http.StatusNoContent, rr.Code) // FIXED: Should be 204, not 200
+		assert.Equal(t, http.StatusNoContent, rr.Code)
 
 		// Check CORS headers are still present
 		assert.Equal(t, "*", rr.Header().Get("Access-Control-Allow-Origin"))
 		assert.NotEmpty(t, rr.Header().Get("Access-Control-Allow-Methods"))
-		assert.Equal(t, "3600", rr.Header().Get("Access-Control-Max-Age")) // ADDED: Cache control
+		assert.Equal(t, "3600", rr.Header().Get("Access-Control-Max-Age"))
 	})
 
 	t.Run("custom origin", func(t *testing.T) {
