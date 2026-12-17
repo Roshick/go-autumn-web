@@ -2,7 +2,7 @@
 
 A comprehensive Go HTTP middleware library providing essential components for building robust web applications and services. This library offers a collection of middleware for authentication, logging, metrics, security, validation, and more.
 
-[![Go Version](https://img.shields.io/badge/go-1.23%2B-blue.svg)](https://golang.org/dl/)
+[![Go Version](https://img.shields.io/badge/go-1.26%2B-blue.svg)](https://golang.org/dl/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Tests](https://github.com/Roshick/go-autumn-web/workflows/Tests/badge.svg)](https://github.com/Roshick/go-autumn-web/actions)
 
@@ -323,7 +323,7 @@ func SetupMiddleware(r chi.Router) {
 
 ## Requirements
 
-- Go 1.23 or later
+- Go 1.26 or later
 - Compatible with `net/http` and `chi` router
 - OpenTelemetry for metrics and tracing
 
