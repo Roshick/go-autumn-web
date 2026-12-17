@@ -1,6 +1,7 @@
 package resiliency
 
 import (
+	"fmt"
 	"net/http"
 	"runtime/debug"
 
@@ -33,7 +34,13 @@ func NewPanicRecoveryMiddleware(opts *PanicRecoveryMiddlewareOptions) func(next 
 				ctx := req.Context()
 				rvr := recover()
 				if rvr != nil && rvr != http.ErrAbortHandler {
-					aulogging.Logger.Ctx(ctx).Error().With(logging.LogFieldStackTrace, string(debug.Stack())).Print("recovered from panic")
+					leveled := aulogging.Logger.Ctx(ctx).Error().
+						With(logging.LogFieldStackTrace, string(debug.Stack())).
+						With(logging.LogFieldPanicValue, fmt.Sprintf("%v", rvr))
+					if err, isErr := rvr.(error); isErr {
+						leveled = leveled.WithErr(err)
+					}
+					leveled.Print("recovered from panic")
 					if err := render.Render(w, req, opts.ErrorResponse); err != nil {
 						panic(err)
 					}
