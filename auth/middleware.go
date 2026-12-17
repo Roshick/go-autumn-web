@@ -8,6 +8,8 @@ import (
 
 	weberrors "github.com/Roshick/go-autumn-web/errors"
 	"github.com/Roshick/go-autumn-web/header"
+	"github.com/Roshick/go-autumn-web/logging"
+	aulogging "github.com/StephanHCB/go-autumn-logging"
 	"github.com/go-chi/render"
 	"github.com/lestrrat-go/jwx/v4/jwt"
 )
@@ -110,12 +112,32 @@ func NewAuthorizationMiddleware(opts *AuthorizationMiddlewareOptions) func(next 
 					return
 				}
 			}
+			logAuthorizationFailure(req)
 			if err := render.Render(w, req, opts.ErrorResponse); err != nil {
 				panic(err)
 			}
 		}
 		return http.HandlerFunc(fn)
 	}
+}
+
+// logAuthorizationFailure records an audit log entry for a request that
+// failed all authorization functions.
+//
+// Notes:
+//   - The entry carries no failure reason: AuthorizationFn returns only a
+//     bool, so individual AuthorizationFn implementations cannot (without a
+//     signature change) surface why they rejected the request.
+//   - There is no built-in rate limiting; deployments that need to protect
+//     their logging pipeline from auth-failure floods should apply a rate
+//     limiter (e.g. middleware from go-chi or go-autumn) in front of this
+//     middleware.
+func logAuthorizationFailure(req *http.Request) {
+	aulogging.Logger.Ctx(req.Context()).Warn().
+		With(logging.LogFieldRequestMethod, req.Method).
+		With(logging.LogFieldURLPath, req.URL.Path).
+		With(logging.LogFieldUserAgent, req.UserAgent()).
+		Print("authorization failed")
 }
 
 // ContextJWTMiddleware //
