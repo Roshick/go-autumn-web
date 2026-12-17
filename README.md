@@ -10,7 +10,7 @@ A comprehensive Go HTTP middleware library providing essential components for bu
 
 - 🔐 **Authentication & Authorization** - JWT, Basic Auth, and permission-based middleware
 - 📊 **Metrics & Monitoring** - OpenTelemetry integration for request metrics
-- 🔒 **Security** - CORS, security headers, and input validation
+- 🔒 **Security** - CORS middleware with secure defaults, and input validation
 - 📝 **Logging** - Structured logging with context propagation
 - 🔄 **Resiliency** - Panic recovery and circuit breakers
 - 🔍 **Tracing** - Distributed tracing with OpenTelemetry
@@ -136,7 +136,7 @@ function in front of it.
 
 ### 🔒 Security (`security`)
 
-CORS middleware with secure defaults and comprehensive security headers.
+CORS middleware with secure defaults and preflight handling.
 
 ```go
 import "github.com/Roshick/go-autumn-web/security"
@@ -155,8 +155,10 @@ r.Use(security.NewCORSMiddleware(nil))
 
 **Security Features:**
 - ✅ Prevents wildcard origin with credentials (security vulnerability)
-- ✅ Configurable preflight caching
-- ✅ Proper HTTP status codes for OPTIONS requests
+- ✅ Intercepts only real preflight requests (`OPTIONS` + `Access-Control-Request-Method`); plain `OPTIONS` requests reach your handler
+- ✅ Validates `Access-Control-Request-Headers` against the allowed header list (rejects unknown headers with 403)
+- ✅ Configurable preflight caching via `Max-Age` (set only on real preflights)
+- ✅ Sets `Vary: Origin` when `AllowOrigin` is not the wildcard `*`
 
 ### 📝 Logging (`logging`)
 
