@@ -188,3 +188,25 @@ func TestDefaultRequestIDGenerator(t *testing.T) {
 	parts := strings.Split(id1, "-")
 	assert.Len(t, parts, 5)
 }
+
+func TestRequestIDHeaderMiddleware_EmptyGeneratorYieldsNoID(t *testing.T) {
+	// A generator that returns "" (crypto/rand unavailable) must not produce
+	// a predictable fallback ID: no header and no context ID are set.
+	var seen *string
+	h := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		seen = RequestIDFromContext(req.Context())
+		w.WriteHeader(http.StatusOK)
+	})
+
+	opts := DefaultRequestIDHeaderMiddlewareOptions()
+	opts.GeneratorFn = func() string { return "" }
+	mw := NewRequestIDHeaderMiddleware(opts)(h)
+
+	req := httptest.NewRequest(http.MethodGet, "/x", nil)
+	rec := httptest.NewRecorder()
+	mw.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Empty(t, rec.Header().Get("X-Request-ID"), "no request ID should be emitted")
+	assert.Nil(t, seen, "no request ID should reach the context")
+}

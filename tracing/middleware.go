@@ -3,9 +3,7 @@ package tracing
 import (
 	"crypto/rand"
 	"fmt"
-	mathrand "math/rand/v2"
 	"net/http"
-	"time"
 
 	slogging "github.com/Roshick/go-autumn-slog"
 	"github.com/Roshick/go-autumn-web/header"
@@ -80,8 +78,13 @@ func NewRequestIDHeaderMiddleware(opts *RequestIDHeaderMiddlewareOptions) func(n
 			if requestID == "" {
 				requestID = opts.GeneratorFn()
 			}
-			w.Header().Set(opts.HeaderName, requestID)
-			ctx = ContextWithRequestID(ctx, requestID)
+			// If no request ID could be determined (invalid client ID and a
+			// generator that failed), no ID is set rather than echoing or
+			// guessing one.
+			if requestID != "" {
+				w.Header().Set(opts.HeaderName, requestID)
+				ctx = ContextWithRequestID(ctx, requestID)
+			}
 
 			next.ServeHTTP(w, req.WithContext(ctx))
 		}
@@ -148,13 +151,18 @@ func NewRequestIDLoggerMiddleware(opts *RequestIDLoggerMiddlewareOptions) func(n
 	}
 }
 
-// DefaultRequestIDGenerator generates a UUID v4 style request ID
+// DefaultRequestIDGenerator generates a UUID v4 style request ID from
+// crypto/rand only.
+//
+// If the cryptographic random source is unavailable it returns the empty
+// string, which the request ID middleware interprets as "no request ID
+// could be determined". There is deliberately no timestamp/math-random
+// fallback: a predictable request ID is guessable and forgeable, which is
+// worse than no correlation ID at all.
 func DefaultRequestIDGenerator() string {
 	b := make([]byte, 16)
-	_, err := rand.Read(b)
-	if err != nil {
-		// Fallback to a simple timestamp-based ID if crypto/rand fails
-		return fmt.Sprintf("req-%d-%d", time.Now().UnixNano(), mathrand.IntN(10000))
+	if _, err := rand.Read(b); err != nil {
+		return ""
 	}
 
 	// Set version (4) and variant bits according to RFC 4122
