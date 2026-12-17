@@ -1,11 +1,17 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    ":automergePatch",
+    ":automergeMinor"
   ],
+  "automergeType": "pr",
   "semanticCommits": "enabled",
-  "postUpdateOptions": [
-    "gomodTidy",
-    "gomodUpdateImportPaths"
+  "packageRules": [
+    {
+      "description": "Go module bumps are treated as fixes so go-semantic-release cuts patch releases",
+      "matchManagers": ["gomod"],
+      "semanticCommitType": "fix"
+    }
   ]
 }
