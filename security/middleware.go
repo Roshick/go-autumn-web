@@ -1,8 +1,8 @@
 package security
 
 import (
-	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/Roshick/go-autumn-web/header"
@@ -37,8 +37,23 @@ func NewCORSMiddleware(opts *CORSMiddlewareOptions) func(next http.Handler) http
 		opts.AllowCredentials = false
 	}
 
+	// Normalized, lower-cased set of headers a preflight may request.
+	allowedRequestHeaders := map[string]struct{}{
+		strings.ToLower(header.Accept):      {},
+		strings.ToLower(header.ContentType): {},
+	}
+	for _, h := range opts.AdditionalAllowHeaders {
+		allowedRequestHeaders[strings.ToLower(strings.TrimSpace(h))] = struct{}{}
+	}
+
 	return func(next http.Handler) http.Handler {
 		fn := func(w http.ResponseWriter, req *http.Request) {
+			// Responses differ per Origin whenever the allowed origin is not
+			// a constant wildcard, so caches must key on it.
+			if opts.AllowOrigin != "*" {
+				w.Header().Add(header.Vary, "Origin")
+			}
+
 			w.Header().Set(header.AccessControlAllowOrigin, opts.AllowOrigin)
 
 			w.Header().Set(header.AccessControlAllowMethods, strings.Join([]string{
@@ -66,12 +81,31 @@ func NewCORSMiddleware(opts *CORSMiddlewareOptions) func(next http.Handler) http
 				header.Location,
 			}, opts.AdditionalExposeHeaders...), ", "))
 
-			if req.Method == http.MethodOptions {
-				// Add preflight cache control
-				if opts.MaxAge > 0 {
-					w.Header().Set("Access-Control-Max-Age", fmt.Sprintf("%d", opts.MaxAge))
+			// Only intercept real CORS preflights: an OPTIONS request that
+			// carries the Access-Control-Request-Method header. Plain OPTIONS
+			// requests (e.g. RPC-style probes) fall through to the handler.
+			if req.Method == http.MethodOptions && req.Header.Get(header.AccessControlRequestMethod) != "" {
+				// Validate every requested header against the allow list.
+				// Browsers enforce this anyway, but rejecting early gives a
+				// clear signal and avoids advertising a preflight cache entry
+				// for a request that can never succeed.
+				if requested := req.Header.Get(header.AccessControlRequestHeaders); requested != "" {
+					for _, h := range strings.Split(requested, ",") {
+						h = strings.ToLower(strings.TrimSpace(h))
+						if h == "" {
+							continue
+						}
+						if _, ok := allowedRequestHeaders[h]; !ok {
+							http.Error(w, "requested header not allowed by CORS policy: "+strings.TrimSpace(h), http.StatusForbidden)
+							return
+						}
+					}
 				}
-				// FIX: Use 204 No Content instead of 200 OK for OPTIONS
+
+				// Preflight cache control only applies to real preflights.
+				if opts.MaxAge > 0 {
+					w.Header().Set(header.AccessControlMaxAge, strconv.Itoa(opts.MaxAge))
+				}
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
