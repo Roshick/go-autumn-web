@@ -62,7 +62,7 @@ func NewContextCancellationLoggerMiddleware(opts *ContextCancellationLoggerMiddl
 			if ctx.Err() != nil {
 				cause := context.Cause(ctx)
 				if cause != nil {
-					aulogging.Logger.NoCtx().Info().WithErr(cause).Printf("context '%s' is already cancelled", opts.Description)
+					aulogging.Logger.NoCtx().Info().WithErr(cause).Printf("context '%s' is already canceled", opts.Description)
 				}
 				return
 			}
@@ -72,7 +72,7 @@ func NewContextCancellationLoggerMiddleware(opts *ContextCancellationLoggerMiddl
 			if ctx.Err() != nil {
 				cause := context.Cause(ctx)
 				if cause != nil {
-					aulogging.Logger.NoCtx().Info().WithErr(cause).Printf("context '%s' was cancelled during request processing", opts.Description)
+					aulogging.Logger.NoCtx().Info().WithErr(cause).Printf("context '%s' was canceled during request processing", opts.Description)
 				}
 			}
 		}
