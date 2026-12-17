@@ -80,10 +80,27 @@ func DefaultAuthorizationMiddlewareOptions() *AuthorizationMiddlewareOptions {
 	}
 }
 
-func NewAuthorizationMiddleware(opts *AuthorizationMiddlewareOptions) func(next http.Handler) http.Handler {
+// withAuthorizationMiddlewareDefaults returns an options struct that is never
+// nil and whose unset fields fall back to the defaults. Without this, a
+// caller-supplied struct with a nil ErrorResponse would panic on the first
+// rejected request (render.Render on a nil Renderer).
+func withAuthorizationMiddlewareDefaults(opts *AuthorizationMiddlewareOptions) *AuthorizationMiddlewareOptions {
+	defaults := DefaultAuthorizationMiddlewareOptions()
 	if opts == nil {
-		opts = DefaultAuthorizationMiddlewareOptions()
+		return defaults
 	}
+	effective := *opts
+	if len(effective.AuthorizationFns) == 0 {
+		effective.AuthorizationFns = defaults.AuthorizationFns
+	}
+	if effective.ErrorResponse == nil {
+		effective.ErrorResponse = defaults.ErrorResponse
+	}
+	return &effective
+}
+
+func NewAuthorizationMiddleware(opts *AuthorizationMiddlewareOptions) func(next http.Handler) http.Handler {
+	opts = withAuthorizationMiddlewareDefaults(opts)
 
 	return func(next http.Handler) http.Handler {
 		fn := func(w http.ResponseWriter, req *http.Request) {
@@ -113,10 +130,24 @@ func DefaultContextJWTMiddlewareOptions() *ContextJWTMiddlewareOptions {
 	}
 }
 
-func NewContextJWTMiddleware(opts *ContextJWTMiddlewareOptions) func(next http.Handler) http.Handler {
+// withContextJWTMiddlewareDefaults returns an options struct that is never
+// nil and whose unset fields fall back to the defaults. Without this, a
+// caller-supplied struct with a nil ErrorResponse would panic on the first
+// unparseable token (render.Render on a nil Renderer).
+func withContextJWTMiddlewareDefaults(opts *ContextJWTMiddlewareOptions) *ContextJWTMiddlewareOptions {
+	defaults := DefaultContextJWTMiddlewareOptions()
 	if opts == nil {
-		opts = DefaultContextJWTMiddlewareOptions()
+		return defaults
 	}
+	effective := *opts
+	if effective.ErrorResponse == nil {
+		effective.ErrorResponse = defaults.ErrorResponse
+	}
+	return &effective
+}
+
+func NewContextJWTMiddleware(opts *ContextJWTMiddlewareOptions) func(next http.Handler) http.Handler {
+	opts = withContextJWTMiddlewareDefaults(opts)
 
 	return func(next http.Handler) http.Handler {
 		fn := func(w http.ResponseWriter, req *http.Request) {

@@ -94,10 +94,25 @@ func DefaultRequestLoggerMiddlewareOptions() *RequestLoggerMiddlewareOptions {
 	}
 }
 
-func NewRequestLoggerMiddleware(opts *RequestLoggerMiddlewareOptions) func(next http.Handler) http.Handler {
+// withRequestLoggerMiddlewareDefaults returns an options struct that is never
+// nil and whose zero-valued fields are filled with the defaults. This makes
+// a caller-supplied &RequestLoggerMiddlewareOptions{} behave like the default
+// instead of silently misconfiguring the middleware (e.g. a zero
+// WarningStatusCodeThreshold would log every response as a warning).
+func withRequestLoggerMiddlewareDefaults(opts *RequestLoggerMiddlewareOptions) *RequestLoggerMiddlewareOptions {
+	defaults := DefaultRequestLoggerMiddlewareOptions()
 	if opts == nil {
-		opts = DefaultRequestLoggerMiddlewareOptions()
+		return defaults
 	}
+	effective := *opts
+	if effective.WarningStatusCodeThreshold <= 0 {
+		effective.WarningStatusCodeThreshold = defaults.WarningStatusCodeThreshold
+	}
+	return &effective
+}
+
+func NewRequestLoggerMiddleware(opts *RequestLoggerMiddlewareOptions) func(next http.Handler) http.Handler {
+	opts = withRequestLoggerMiddlewareDefaults(opts)
 
 	return func(next http.Handler) http.Handler {
 		fn := func(w http.ResponseWriter, req *http.Request) {
