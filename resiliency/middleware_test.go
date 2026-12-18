@@ -63,25 +63,29 @@ func TestNewPanicRecoveryMiddleware(t *testing.T) {
 		assert.Equal(t, http.StatusInternalServerError, rr.Code)
 	})
 
-	t.Run("http.ErrAbortHandler is not recovered", func(t *testing.T) {
-		opts := DefaultPanicRecoveryMiddlewareOptions()
-		middleware := NewPanicRecoveryMiddleware(opts)
-
-		handlerCalled := false
+	t.Run("zero-valued options use the default error response", func(t *testing.T) {
+		middleware := NewPanicRecoveryMiddleware(&PanicRecoveryMiddlewareOptions{})
 		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			handlerCalled = true
-			panic(http.ErrAbortHandler)
+			panic("test panic")
 		})
-
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		rr := httptest.NewRecorder()
 
-		// The middleware correctly doesn't recover from ErrAbortHandler but also doesn't re-panic it
-		// This is actually the expected behavior - the panic is caught but not handled
-		middleware(testHandler).ServeHTTP(rr, req)
+		assert.NotPanics(t, func() {
+			middleware(testHandler).ServeHTTP(rr, req)
+		})
+		assert.Equal(t, http.StatusInternalServerError, rr.Code)
+	})
 
-		assert.True(t, handlerCalled)
-		// No response should be written when ErrAbortHandler is panicked
-		assert.Equal(t, http.StatusOK, rr.Code) // Actually, httptest.ResponseRecorder defaults to 200 if WriteHeader isn't called
+	t.Run("http.ErrAbortHandler aborts the HTTP connection", func(t *testing.T) {
+		middleware := NewPanicRecoveryMiddleware(nil)
+		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			panic(http.ErrAbortHandler)
+		})
+		server := httptest.NewServer(middleware(testHandler))
+		defer server.Close()
+
+		_, err := server.Client().Get(server.URL)
+		require.Error(t, err, "net/http must observe ErrAbortHandler and abort the response")
 	})
 }

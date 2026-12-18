@@ -26,6 +26,10 @@ func DefaultPanicRecoveryMiddlewareOptions() *PanicRecoveryMiddlewareOptions {
 func NewPanicRecoveryMiddleware(opts *PanicRecoveryMiddlewareOptions) func(next http.Handler) http.Handler {
 	if opts == nil {
 		opts = DefaultPanicRecoveryMiddlewareOptions()
+	} else if opts.ErrorResponse == nil {
+		effective := *opts
+		effective.ErrorResponse = DefaultPanicRecoveryMiddlewareOptions().ErrorResponse
+		opts = &effective
 	}
 
 	return func(next http.Handler) http.Handler {
@@ -33,7 +37,10 @@ func NewPanicRecoveryMiddleware(opts *PanicRecoveryMiddlewareOptions) func(next 
 			defer func() {
 				ctx := req.Context()
 				rvr := recover()
-				if rvr != nil && rvr != http.ErrAbortHandler {
+				if rvr == http.ErrAbortHandler {
+					panic(rvr)
+				}
+				if rvr != nil {
 					leveled := aulogging.Logger.Ctx(ctx).Error().
 						With(logging.LogFieldStackTrace, string(debug.Stack())).
 						With(logging.LogFieldPanicValue, fmt.Sprintf("%v", rvr))

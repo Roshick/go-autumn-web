@@ -30,13 +30,16 @@ jobs:
   test:
     name: 🧪 Test
     runs-on: ubuntu-latest
+    env:
+      GOEXPERIMENT: jsonv2
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: stable
+          go-version-file: go.mod
       - run: go vet ./...
       - run: go test ./...
+      - run: go test -race ./...
 
   release:
     name: 🚀 Release

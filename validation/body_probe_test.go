@@ -6,6 +6,7 @@ package validation_test
 // decoded, and placed into the request context).
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -104,4 +105,82 @@ func TestContextRequestBodyMiddleware_MalformedBodyRejected(t *testing.T) {
 
 	assert.False(t, called, "downstream not invoked on malformed body")
 	assert.GreaterOrEqual(t, rec.Code, 400)
+}
+
+func TestContextRequestBodyMiddleware_RejectsTrailingData(t *testing.T) {
+	for name, body := range map[string]string{
+		"second JSON value": `{"data":"first"} {"data":"second"}`,
+		"trailing junk":     `{"data":"first"} garbage`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			called := false
+			h := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				called = true
+			})
+
+			mw := webvalidation.NewContextRequestBodyMiddleware[probeBody](nil)(h)
+			req := httptest.NewRequest(http.MethodPost, "/body", strings.NewReader(body))
+			rec := httptest.NewRecorder()
+			mw.ServeHTTP(rec, req)
+
+			assert.False(t, called, "downstream must not run when data follows the JSON value")
+			assert.GreaterOrEqual(t, rec.Code, 400)
+			assert.Less(t, rec.Code, 500)
+		})
+	}
+}
+
+func TestContextRequestBodyMiddleware_AcceptsWhitespaceAtExactLimit(t *testing.T) {
+	body := `{"data":"x"}`
+	const limit = 16
+	body += strings.Repeat(" ", limit-len(body))
+	var got string
+	h := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		got = webvalidation.RequestBodyFromContext[probeBody](req.Context()).Data
+		w.WriteHeader(http.StatusOK)
+	})
+
+	mw := webvalidation.NewContextRequestBodyMiddleware[probeBody](&webvalidation.ContextRequestBodyMiddlewareOptions{
+		MaxBodyBytes: limit,
+	})(h)
+	req := httptest.NewRequest(http.MethodPost, "/body", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	mw.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "x", got)
+}
+
+func TestContextRequestBodyMiddleware_RejectsOversizedTrailingWhitespaceFromStream(t *testing.T) {
+	reader, writer := io.Pipe()
+	writerDone := make(chan struct{})
+	go func() {
+		defer close(writerDone)
+		defer writer.Close()
+		if _, err := io.WriteString(writer, `{"data":"x"}`); err != nil {
+			return
+		}
+		for i := 0; i < 8; i++ {
+			if _, err := io.WriteString(writer, strings.Repeat(" ", 8)); err != nil {
+				return
+			}
+		}
+	}()
+
+	called := false
+	h := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		called = true
+	})
+	mw := webvalidation.NewContextRequestBodyMiddleware[probeBody](&webvalidation.ContextRequestBodyMiddlewareOptions{
+		MaxBodyBytes: 16,
+	})(h)
+	req := httptest.NewRequest(http.MethodPost, "/body", reader)
+	rec := httptest.NewRecorder()
+	mw.ServeHTTP(rec, req)
+	_ = req.Body.Close()
+	<-writerDone
+
+	assert.False(t, called, "downstream must not run when trailing whitespace exceeds the limit")
+	assert.GreaterOrEqual(t, rec.Code, 400)
+	assert.Less(t, rec.Code, 500)
 }

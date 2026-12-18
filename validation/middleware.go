@@ -3,6 +3,8 @@ package validation
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 
 	weberrors "github.com/Roshick/go-autumn-web/errors"
@@ -56,7 +58,17 @@ func NewContextRequestBodyMiddleware[B any](opts *ContextRequestBodyMiddlewareOp
 		fn := func(w http.ResponseWriter, req *http.Request) {
 			req.Body = http.MaxBytesReader(w, req.Body, opts.MaxBodyBytes)
 			body := new(B)
-			if err := json.NewDecoder(req.Body).Decode(body); err != nil {
+			decoder := json.NewDecoder(req.Body)
+			err := decoder.Decode(body)
+			if err == nil {
+				var trailing json.RawMessage
+				if err = decoder.Decode(&trailing); err == io.EOF {
+					err = nil
+				} else if err == nil {
+					err = errors.New("request body must contain exactly one JSON value")
+				}
+			}
+			if err != nil {
 				if err = render.Render(w, req, opts.ErrorResponse); err != nil {
 					panic(err)
 				}
