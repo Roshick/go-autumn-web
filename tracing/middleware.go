@@ -98,9 +98,9 @@ const maxRequestIDLength = 256
 
 // sanitizeRequestID validates a client-supplied request ID. An ID is only
 // accepted when it is within the length limit and consists solely of
-// characters safe for response headers and structured logs (printable ASCII,
-// no control characters, no newlines, no quotes). Anything else is rejected
-// so that a malicious client cannot inject log lines or oversized headers.
+// printable ASCII characters. Control characters, non-ASCII characters, and
+// oversized IDs are rejected so a malicious client cannot inject log lines or
+// oversized headers.
 func sanitizeRequestID(id string, maxLength int) string {
 	if id == "" || len(id) > maxLength {
 		return ""

@@ -2,7 +2,7 @@
 
 A comprehensive Go HTTP middleware library providing essential components for building robust web applications and services. This library offers a collection of middleware for authentication, logging, metrics, security, validation, and more.
 
-[![Go Version](https://img.shields.io/badge/go-1.26%2B-blue.svg)](https://golang.org/dl/)
+[![Go Version](https://img.shields.io/badge/go-1.26.10%2B-blue.svg)](https://golang.org/dl/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Tests](https://github.com/Roshick/go-autumn-web/workflows/Tests/badge.svg)](https://github.com/Roshick/go-autumn-web/actions)
 
@@ -253,6 +253,11 @@ func handleUser(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
+The request body middleware accepts exactly one JSON value, followed only by
+optional whitespace. Trailing JSON values or other data are rejected, and the
+configured body-size limit applies to the entire body, including trailing
+whitespace.
+
 ### 🧪 Testing (`testutils`)
 
 Mock transports and HTTP testing utilities.
@@ -323,9 +328,12 @@ func SetupMiddleware(r chi.Router) {
 
 ## Requirements
 
-- Go 1.26 or later
+- Go 1.26.10 or later
 - Compatible with `net/http` and `chi` router
 - OpenTelemetry for metrics and tracing
+
+When building with Go 1.26, set `GOEXPERIMENT=jsonv2` for the JWT dependencies;
+later Go versions enable the required JSON v2 support by default.
 
 ## Dependencies
 
