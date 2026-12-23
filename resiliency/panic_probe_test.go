@@ -13,6 +13,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	aulogging "github.com/StephanHCB/go-autumn-logging"
@@ -96,8 +97,9 @@ func (f fakeLogging) NoCtx() auloggingapi.ContextAwareLoggingImplementation {
 // TestPanicRecoveryMiddleware_LogsPanicValue: handler panics with a
 // distinctive error value; the captured log entry must contain both the stack
 // trace and the panic value.
+//
+//nolint:paralleltest // must stay sequential: it swaps the global aulogging.Logger and the parallel subtests of TestNewPanicRecoveryMiddleware panic into whatever logger is installed
 func TestPanicRecoveryMiddleware_LogsPanicValue(t *testing.T) {
-	t.Parallel()
 	entries := new([]logEntry)
 	original := aulogging.Logger
 	//nolint:reassign // swapping the package logger is the documented way to capture log output
@@ -112,9 +114,14 @@ func TestPanicRecoveryMiddleware_LogsPanicValue(t *testing.T) {
 	rec := httptest.NewRecorder()
 	mw.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/invoices", nil))
 
-	require.Len(t, *entries, 1, "exactly one error log entry expected")
+	// only consider entries this middleware produced for our distinctive panic value
+	mine := slices.DeleteFunc(*entries, func(e logEntry) bool {
+		return e.fields["panic-value"] != panicMessage
+	})
 
-	captured := (*entries)[0]
+	require.Len(t, mine, 1, "exactly one error log entry expected")
+
+	captured := mine[0]
 	assert.Equal(t, "error", captured.level)
 
 	// stack trace IS present...
