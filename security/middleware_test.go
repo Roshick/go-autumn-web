@@ -1,3 +1,4 @@
+//nolint:testpackage // the tests exercise unexported internals of the security package
 package security
 
 import (
@@ -10,6 +11,7 @@ import (
 )
 
 func TestDefaultCORSMiddlewareOptions(t *testing.T) {
+	t.Parallel()
 	opts := DefaultCORSMiddlewareOptions()
 
 	require.NotNil(t, opts)
@@ -21,17 +23,20 @@ func TestDefaultCORSMiddlewareOptions(t *testing.T) {
 }
 
 func TestNewCORSMiddleware(t *testing.T) {
+	t.Parallel()
 	t.Run("with nil options", func(t *testing.T) {
+		t.Parallel()
 		middleware := NewCORSMiddleware(nil)
 		assert.NotNil(t, middleware)
 	})
 
 	t.Run("regular request", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultCORSMiddlewareOptions()
 		middleware := NewCORSMiddleware(opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 			w.WriteHeader(http.StatusOK)
 		})
@@ -56,11 +61,12 @@ func TestNewCORSMiddleware(t *testing.T) {
 	})
 
 	t.Run("plain OPTIONS request reaches handler", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultCORSMiddlewareOptions()
 		middleware := NewCORSMiddleware(opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 		})
 
@@ -76,11 +82,12 @@ func TestNewCORSMiddleware(t *testing.T) {
 	})
 
 	t.Run("preflight request is answered with 204", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultCORSMiddlewareOptions()
 		middleware := NewCORSMiddleware(opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 		})
 
@@ -101,6 +108,7 @@ func TestNewCORSMiddleware(t *testing.T) {
 	})
 
 	t.Run("custom origin", func(t *testing.T) {
+		t.Parallel()
 		opts := &CORSMiddlewareOptions{
 			AllowOrigin:             "https://localhost",
 			AllowCredentials:        true, // This should work with specific origin
@@ -111,7 +119,7 @@ func TestNewCORSMiddleware(t *testing.T) {
 		middleware := NewCORSMiddleware(opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 			w.WriteHeader(http.StatusOK)
 		})
@@ -133,13 +141,14 @@ func TestNewCORSMiddleware(t *testing.T) {
 
 	// NEW TEST: Verify security fix for wildcard + credentials
 	t.Run("security fix - wildcard origin with credentials should disable credentials", func(t *testing.T) {
+		t.Parallel()
 		opts := &CORSMiddlewareOptions{
 			AllowOrigin:      "*",
 			AllowCredentials: true, // This should be automatically disabled
 		}
 		middleware := NewCORSMiddleware(opts)
 
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
 		})
 

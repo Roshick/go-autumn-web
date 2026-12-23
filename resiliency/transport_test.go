@@ -1,3 +1,4 @@
+//nolint:testpackage // the tests exercise unexported internals of the resiliency package
 package resiliency
 
 import (
@@ -12,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// MockRoundTripper is a test double for http.RoundTripper
+// MockRoundTripper is a test double for [http.RoundTripper].
 type MockRoundTripper struct {
 	capturedRequests []*http.Request
 	responseToReturn *http.Response
@@ -32,7 +33,7 @@ func (m *MockRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) 
 	}
 	// Default response
 	return &http.Response{
-		StatusCode: 200,
+		StatusCode: http.StatusOK,
 		Body:       http.NoBody,
 		Header:     make(http.Header),
 	}, nil
@@ -44,6 +45,7 @@ func (m *MockRoundTripper) Reset() {
 }
 
 func TestDefaultCircuitBreakerTransportOptions(t *testing.T) {
+	t.Parallel()
 	opts := DefaultCircuitBreakerTransportOptions()
 
 	require.NotNil(t, opts)
@@ -55,7 +57,9 @@ func TestDefaultCircuitBreakerTransportOptions(t *testing.T) {
 }
 
 func TestNewCircuitBreakerTransport(t *testing.T) {
+	t.Parallel()
 	t.Run("with custom round tripper and options", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		opts := &CircuitBreakerTransportOptions{
 			Settings: gobreaker.Settings{
@@ -74,6 +78,7 @@ func TestNewCircuitBreakerTransport(t *testing.T) {
 	})
 
 	t.Run("with nil round tripper uses default", func(t *testing.T) {
+		t.Parallel()
 		transport := NewCircuitBreakerTransport(nil, nil)
 
 		require.NotNil(t, transport)
@@ -82,6 +87,7 @@ func TestNewCircuitBreakerTransport(t *testing.T) {
 	})
 
 	t.Run("with nil options uses default", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 
 		transport := NewCircuitBreakerTransport(mockRT, nil)
@@ -92,10 +98,12 @@ func TestNewCircuitBreakerTransport(t *testing.T) {
 }
 
 func TestCircuitBreakerTransport_RoundTrip(t *testing.T) {
+	t.Parallel()
 	t.Run("successful request passes through", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{
 			responseToReturn: &http.Response{
-				StatusCode: 200,
+				StatusCode: http.StatusOK,
 				Body:       http.NoBody,
 				Header:     make(http.Header),
 			},
@@ -118,6 +126,7 @@ func TestCircuitBreakerTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("failed request returns error", func(t *testing.T) {
+		t.Parallel()
 		expectedErr := errors.New("network error")
 		mockRT := &MockRoundTripper{
 			errorToReturn: expectedErr,
@@ -129,7 +138,7 @@ func TestCircuitBreakerTransport_RoundTrip(t *testing.T) {
 
 		resp, err := transport.RoundTrip(req)
 
-		assert.Error(t, err)
+		require.Error(t, err)
 		assert.Equal(t, expectedErr, err)
 		assert.Nil(t, resp)
 
@@ -139,6 +148,7 @@ func TestCircuitBreakerTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("circuit breaker trips after failures", func(t *testing.T) {
+		t.Parallel()
 		// Configure circuit breaker to trip quickly for testing
 		opts := &CircuitBreakerTransportOptions{
 			Settings: gobreaker.Settings{
@@ -165,17 +175,17 @@ func TestCircuitBreakerTransport_RoundTrip(t *testing.T) {
 
 		// First request fails
 		_, err1 := transport.RoundTrip(req1)
-		assert.Error(t, err1)
+		require.Error(t, err1)
 		assert.Equal(t, 1, mockRT.callCount)
 
 		// Second request fails and trips the circuit breaker
 		_, err2 := transport.RoundTrip(req2)
-		assert.Error(t, err2)
+		require.Error(t, err2)
 		assert.Equal(t, 2, mockRT.callCount)
 
 		// Third request should be blocked by circuit breaker
 		_, err3 := transport.RoundTrip(req3)
-		assert.Error(t, err3)
+		require.Error(t, err3)
 		// Should still be 2 calls to underlying transport (third was blocked)
 		assert.Equal(t, 2, mockRT.callCount)
 
@@ -184,9 +194,10 @@ func TestCircuitBreakerTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("circuit breaker allows requests when closed", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{
 			responseToReturn: &http.Response{
-				StatusCode: 200,
+				StatusCode: http.StatusOK,
 				Body:       http.NoBody,
 				Header:     make(http.Header),
 			},
@@ -195,7 +206,7 @@ func TestCircuitBreakerTransport_RoundTrip(t *testing.T) {
 		transport := NewCircuitBreakerTransport(mockRT, nil)
 
 		// Make multiple successful requests
-		for i := 0; i < 5; i++ {
+		for range 5 {
 			req := httptest.NewRequest(http.MethodGet, "https://api.localhost/test", nil)
 			resp, err := transport.RoundTrip(req)
 
@@ -209,6 +220,7 @@ func TestCircuitBreakerTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("preserves request context", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		transport := NewCircuitBreakerTransport(mockRT, nil)
 
@@ -225,6 +237,7 @@ func TestCircuitBreakerTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("circuit breaker recovery after timeout", func(t *testing.T) {
+		t.Parallel()
 		// Configure circuit breaker with very short timeout for testing
 		opts := &CircuitBreakerTransportOptions{
 			Settings: gobreaker.Settings{
@@ -247,13 +260,13 @@ func TestCircuitBreakerTransport_RoundTrip(t *testing.T) {
 		// First request fails and trips circuit breaker
 		req1 := httptest.NewRequest(http.MethodGet, "https://api.localhost/test", nil)
 		_, err1 := transport.RoundTrip(req1)
-		assert.Error(t, err1)
+		require.Error(t, err1)
 		assert.Equal(t, 1, mockRT.callCount)
 
 		// Second request should be blocked
 		req2 := httptest.NewRequest(http.MethodGet, "https://api.localhost/test", nil)
 		_, err2 := transport.RoundTrip(req2)
-		assert.Error(t, err2)
+		require.Error(t, err2)
 		assert.Contains(t, err2.Error(), "circuit breaker is open")
 		assert.Equal(t, 1, mockRT.callCount) // Still blocked
 
@@ -263,7 +276,7 @@ func TestCircuitBreakerTransport_RoundTrip(t *testing.T) {
 		// Configure mock to succeed now
 		mockRT.errorToReturn = nil
 		mockRT.responseToReturn = &http.Response{
-			StatusCode: 200,
+			StatusCode: http.StatusOK,
 			Body:       http.NoBody,
 			Header:     make(http.Header),
 		}
@@ -280,6 +293,7 @@ func TestCircuitBreakerTransport_RoundTrip(t *testing.T) {
 }
 
 func TestCircuitBreakerTransport_ImplementsRoundTripper(t *testing.T) {
+	t.Parallel()
 	transport := NewCircuitBreakerTransport(nil, nil)
 
 	// Verify it implements http.RoundTripper interface

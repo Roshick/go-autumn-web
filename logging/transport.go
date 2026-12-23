@@ -25,7 +25,7 @@ type RequestLoggerTransport struct {
 
 func DefaultRequestLoggerTransportOptions() *RequestLoggerTransportOptions {
 	return &RequestLoggerTransportOptions{
-		WarningStatusCodeThreshold: 500,
+		WarningStatusCodeThreshold: defaultWarningStatusCodeThreshold,
 	}
 }
 
@@ -69,11 +69,23 @@ func (t *RequestLoggerTransport) RoundTrip(req *http.Request) (*http.Response, e
 	return res, err
 }
 
-func (t *RequestLoggerTransport) logResponse(ctx context.Context, method string, requestUrl string, responseStatusCode int, err error, startTime time.Time) {
-	reqDuration := time.Now().Sub(startTime).Milliseconds()
+func (t *RequestLoggerTransport) logResponse(
+	ctx context.Context,
+	method string,
+	requestURL string,
+	responseStatusCode int,
+	err error,
+	startTime time.Time,
+) {
+	reqDuration := time.Since(startTime).Milliseconds()
 	if err != nil || responseStatusCode >= t.opts.WarningStatusCodeThreshold {
-		aulogging.Logger.Ctx(ctx).Warn().WithErr(err).Printf("request %s %s -> %d (%d ms)", method, requestUrl, responseStatusCode, reqDuration)
+		aulogging.Logger.Ctx(ctx).
+			Warn().
+			WithErr(err).
+			Printf("request %s %s -> %d (%d ms)", method, requestURL, responseStatusCode, reqDuration)
 		return
 	}
-	aulogging.Logger.Ctx(ctx).Info().Printf("request %s %s -> %d (%d ms)", method, requestUrl, responseStatusCode, reqDuration)
+	aulogging.Logger.Ctx(ctx).
+		Info().
+		Printf("request %s %s -> %d (%d ms)", method, requestURL, responseStatusCode, reqDuration)
 }

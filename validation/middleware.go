@@ -7,8 +7,9 @@ import (
 	"io"
 	"net/http"
 
-	weberrors "github.com/Roshick/go-autumn-web/errors"
 	"github.com/go-chi/render"
+
+	weberrors "github.com/Roshick/go-autumn-web/errors"
 )
 
 // ContextRequestBodyMiddleware //
@@ -36,7 +37,9 @@ const DefaultMaxBodyBytes int64 = 1 << 20
 // never nil and whose zero-valued fields are filled with the defaults, so a
 // caller-supplied zero-value struct cannot silently disable the body size
 // limit or panic on a nil error response.
-func withContextRequestBodyMiddlewareDefaults(opts *ContextRequestBodyMiddlewareOptions) *ContextRequestBodyMiddlewareOptions {
+func withContextRequestBodyMiddlewareDefaults(
+	opts *ContextRequestBodyMiddlewareOptions,
+) *ContextRequestBodyMiddlewareOptions {
 	defaults := DefaultContextRequestBodyMiddlewareOptions()
 	if opts == nil {
 		return defaults
@@ -51,7 +54,9 @@ func withContextRequestBodyMiddlewareDefaults(opts *ContextRequestBodyMiddleware
 	return &effective
 }
 
-func NewContextRequestBodyMiddleware[B any](opts *ContextRequestBodyMiddlewareOptions) func(next http.Handler) http.Handler {
+func NewContextRequestBodyMiddleware[B any](
+	opts *ContextRequestBodyMiddlewareOptions,
+) func(next http.Handler) http.Handler {
 	opts = withContextRequestBodyMiddlewareDefaults(opts)
 
 	return func(next http.Handler) http.Handler {
@@ -62,7 +67,7 @@ func NewContextRequestBodyMiddleware[B any](opts *ContextRequestBodyMiddlewareOp
 			err := decoder.Decode(body)
 			if err == nil {
 				var trailing json.RawMessage
-				if err = decoder.Decode(&trailing); err == io.EOF {
+				if err = decoder.Decode(&trailing); errors.Is(err, io.EOF) {
 					err = nil
 				} else if err == nil {
 					err = errors.New("request body must contain exactly one JSON value")
@@ -93,7 +98,10 @@ func DefaultRequiredHeaderMiddlewareOptions() *RequiredHeaderMiddlewareOptions {
 	}
 }
 
-func NewRequiredHeaderMiddleware(headerName string, opts *RequiredHeaderMiddlewareOptions) func(next http.Handler) http.Handler {
+func NewRequiredHeaderMiddleware(
+	headerName string,
+	opts *RequiredHeaderMiddlewareOptions,
+) func(next http.Handler) http.Handler {
 	if opts == nil {
 		opts = DefaultRequiredHeaderMiddlewareOptions()
 	}

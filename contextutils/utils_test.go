@@ -1,3 +1,4 @@
+//nolint:testpackage // the tests exercise unexported internals of the contextutils package
 package contextutils
 
 import (
@@ -14,6 +15,7 @@ type TestStruct struct {
 }
 
 func TestWithValue(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	testValue := TestStruct{Name: "test", Value: 42}
 
@@ -24,7 +26,9 @@ func TestWithValue(t *testing.T) {
 }
 
 func TestGetValue(t *testing.T) {
+	t.Parallel()
 	t.Run("value exists", func(t *testing.T) {
+		t.Parallel()
 		ctx := context.Background()
 		testValue := TestStruct{Name: "test", Value: 42}
 
@@ -36,6 +40,7 @@ func TestGetValue(t *testing.T) {
 	})
 
 	t.Run("value does not exist", func(t *testing.T) {
+		t.Parallel()
 		ctx := context.Background()
 		result := GetValue[TestStruct](ctx)
 
@@ -43,6 +48,7 @@ func TestGetValue(t *testing.T) {
 	})
 
 	t.Run("different types", func(t *testing.T) {
+		t.Parallel()
 		ctx := context.Background()
 		testString := "hello"
 		testInt := 123
@@ -61,7 +67,9 @@ func TestGetValue(t *testing.T) {
 }
 
 func TestMustGetValue(t *testing.T) {
+	t.Parallel()
 	t.Run("value exists", func(t *testing.T) {
+		t.Parallel()
 		ctx := context.Background()
 		testValue := TestStruct{Name: "test", Value: 42}
 
@@ -72,6 +80,7 @@ func TestMustGetValue(t *testing.T) {
 	})
 
 	t.Run("value does not exist - should panic", func(t *testing.T) {
+		t.Parallel()
 		ctx := context.Background()
 
 		assert.Panics(t, func() {
@@ -81,12 +90,13 @@ func TestMustGetValue(t *testing.T) {
 }
 
 func TestGenericTypeSupport(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// Test with various types
 	testCases := []struct {
 		name  string
-		value interface{}
+		value any
 	}{
 		{"string", "test string"},
 		{"int", 42},
@@ -98,6 +108,7 @@ func TestGenericTypeSupport(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			switch v := tc.value.(type) {
 			case string:
 				ctxWithValue := WithValue(ctx, v)

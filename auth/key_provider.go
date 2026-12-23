@@ -13,14 +13,16 @@ import (
 // ErrRemoteKeySetKeyIDMissing is returned by RemoteKeySetProvider.FetchKeys
 // when the token's protected header carries no "kid" field. A remote key set
 // can only be searched by "kid", so a token without one can never be
-// resolved. Callers can detect this case with errors.Is.
-var ErrRemoteKeySetKeyIDMissing = errors.New(`use of remote key set requires that the payload contains a "kid" field in the protected header`)
+// resolved. Callers can detect this case with [errors.Is].
+var ErrRemoteKeySetKeyIDMissing = errors.New(
+	`use of remote key set requires that the payload contains a "kid" field in the protected header`,
+)
 
 // ErrRemoteKeySetKeyNotFound is returned by RemoteKeySetProvider.FetchKeys
 // when the JWK Set was fetched successfully but does not contain the key with
 // the token's "kid". This makes key rotation problems (tokens signed with a
 // key the issuer no longer publishes) distinguishable from transport or
-// configuration errors via errors.Is.
+// configuration errors via [errors.Is].
 var ErrRemoteKeySetKeyNotFound = errors.New("no key with this kid found in remote key set")
 
 // NewRemoteKeySetProvider returns a jws.KeyProvider that looks up keys by "kid" in the JWK Set at keySetURL.
@@ -41,7 +43,12 @@ type RemoteKeySetProvider struct {
 	fetcher   jwk.Fetcher
 }
 
-func (p RemoteKeySetProvider) FetchKeys(ctx context.Context, sink jws.KeySink, sig *jws.Signature, _ *jws.Message) error {
+func (p RemoteKeySetProvider) FetchKeys(
+	ctx context.Context,
+	sink jws.KeySink,
+	sig *jws.Signature,
+	_ *jws.Message,
+) error {
 	kid, ok := sig.ProtectedHeaders().KeyID()
 	if !ok {
 		return ErrRemoteKeySetKeyIDMissing
@@ -55,27 +62,16 @@ func (p RemoteKeySetProvider) FetchKeys(ctx context.Context, sink jws.KeySink, s
 	key, ok := set.LookupKeyID(kid)
 	if !ok {
 		// Returning an error (rather than an empty sink) lets callers tell
-		// key rotation problems apart from other failures via errors.Is.
+		// key rotation problems apart from other failures via [errors.Is].
 		// jwx fails the parse either way when no usable key reaches the sink.
 		return fmt.Errorf("%w: %q", ErrRemoteKeySetKeyNotFound, kid)
 	}
 
-	algs, err := jws.AlgorithmsForKey(key)
-	if err != nil {
-		return fmt.Errorf(`failed to get a list of signature methods for key type %s: %w`, key.KeyType(), err)
-	}
-
-	hdrAlg, ok := sig.ProtectedHeaders().Algorithm()
-	if ok {
-		for _, alg := range algs {
-
-			if hdrAlg != alg {
-				continue
-			}
-
-			sink.Key(alg, key)
-			break
-		}
+	// Sink the key directly under the algorithm named in the protected
+	// header; jwx verifies the signature with that algorithm and rejects
+	// the token if it does not match the key.
+	if alg, isSupported := sig.ProtectedHeaders().Algorithm(); isSupported {
+		sink.Key(alg, key)
 	}
 	return nil
 }

@@ -25,7 +25,10 @@ func DefaultRequestIDHeaderTransportOptions() *RequestIDHeaderTransportOptions {
 	}
 }
 
-func NewRequestIDHeaderTransport(rt http.RoundTripper, opts *RequestIDHeaderTransportOptions) *RequestIDHeaderTransport {
+func NewRequestIDHeaderTransport(
+	rt http.RoundTripper,
+	opts *RequestIDHeaderTransportOptions,
+) *RequestIDHeaderTransport {
 	if rt == nil {
 		rt = http.DefaultTransport
 	}

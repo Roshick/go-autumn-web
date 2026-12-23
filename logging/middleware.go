@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Roshick/go-autumn-slog"
+	logging "github.com/Roshick/go-autumn-slog"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 	"github.com/go-chi/chi/v5/middleware"
 )
@@ -19,11 +19,7 @@ func DefaultContextLoggerMiddlewareOptions() *ContextLoggerMiddlewareOptions {
 	return &ContextLoggerMiddlewareOptions{}
 }
 
-func NewContextLoggerMiddleware(opts *ContextLoggerMiddlewareOptions) func(http.Handler) http.Handler {
-	if opts == nil {
-		opts = DefaultContextLoggerMiddlewareOptions()
-	}
-
+func NewContextLoggerMiddleware(_ *ContextLoggerMiddlewareOptions) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		fn := func(w http.ResponseWriter, req *http.Request) {
 			ctx := req.Context()
@@ -50,7 +46,9 @@ func DefaultContextCancellationLoggerMiddlewareOptions() *ContextCancellationLog
 	}
 }
 
-func NewContextCancellationLoggerMiddleware(opts *ContextCancellationLoggerMiddlewareOptions) func(http.Handler) http.Handler {
+func NewContextCancellationLoggerMiddleware(
+	opts *ContextCancellationLoggerMiddlewareOptions,
+) func(http.Handler) http.Handler {
 	if opts == nil {
 		opts = DefaultContextCancellationLoggerMiddlewareOptions()
 	}
@@ -62,7 +60,10 @@ func NewContextCancellationLoggerMiddleware(opts *ContextCancellationLoggerMiddl
 			if ctx.Err() != nil {
 				cause := context.Cause(ctx)
 				if cause != nil {
-					aulogging.Logger.NoCtx().Info().WithErr(cause).Printf("context '%s' is already canceled", opts.Description)
+					aulogging.Logger.NoCtx().
+						Info().
+						WithErr(cause).
+						Printf("context '%s' is already canceled", opts.Description)
 				}
 				return
 			}
@@ -72,7 +73,10 @@ func NewContextCancellationLoggerMiddleware(opts *ContextCancellationLoggerMiddl
 			if ctx.Err() != nil {
 				cause := context.Cause(ctx)
 				if cause != nil {
-					aulogging.Logger.NoCtx().Info().WithErr(cause).Printf("context '%s' was canceled during request processing", opts.Description)
+					aulogging.Logger.NoCtx().
+						Info().
+						WithErr(cause).
+						Printf("context '%s' was canceled during request processing", opts.Description)
 				}
 			}
 		}
@@ -82,6 +86,10 @@ func NewContextCancellationLoggerMiddleware(opts *ContextCancellationLoggerMiddl
 
 // RequestLoggerMiddleware //
 
+// defaultWarningStatusCodeThreshold is the status code boundary above which
+// responses are logged as warnings instead of info. 500 means "5xx errors".
+const defaultWarningStatusCodeThreshold = 500
+
 type RequestLoggerMiddlewareOptions struct {
 	// WarningStatusCodeThreshold defines the status code boundary above which
 	// responses are logged as warnings instead of info. Defaults to 500 (5xx errors).
@@ -90,7 +98,7 @@ type RequestLoggerMiddlewareOptions struct {
 
 func DefaultRequestLoggerMiddlewareOptions() *RequestLoggerMiddlewareOptions {
 	return &RequestLoggerMiddlewareOptions{
-		WarningStatusCodeThreshold: 500,
+		WarningStatusCodeThreshold: defaultWarningStatusCodeThreshold,
 	}
 }
 
@@ -136,10 +144,14 @@ func NewRequestLoggerMiddleware(opts *RequestLoggerMiddlewareOptions) func(next 
 				subCtx := logging.ContextWithLogger(ctx, logger)
 
 				if ww.Status() >= opts.WarningStatusCodeThreshold {
-					aulogging.Logger.Ctx(subCtx).Warn().Printf("response %s %s -> %d (%d ms)", req.Method, req.URL.Path, ww.Status(), duration)
+					aulogging.Logger.Ctx(subCtx).
+						Warn().
+						Printf("response %s %s -> %d (%d ms)", req.Method, req.URL.Path, ww.Status(), duration)
 					return
 				}
-				aulogging.Logger.Ctx(subCtx).Info().Printf("response %s %s -> %d (%d ms)", req.Method, req.URL.Path, ww.Status(), duration)
+				aulogging.Logger.Ctx(subCtx).
+					Info().
+					Printf("response %s %s -> %d (%d ms)", req.Method, req.URL.Path, ww.Status(), duration)
 			}
 		}
 		return http.HandlerFunc(fn)

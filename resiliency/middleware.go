@@ -1,14 +1,16 @@
 package resiliency
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"runtime/debug"
 
-	weberrors "github.com/Roshick/go-autumn-web/errors"
-	"github.com/Roshick/go-autumn-web/logging"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 	"github.com/go-chi/render"
+
+	weberrors "github.com/Roshick/go-autumn-web/errors"
+	"github.com/Roshick/go-autumn-web/logging"
 )
 
 // PanicRecoveryMiddleware //
@@ -35,27 +37,35 @@ func NewPanicRecoveryMiddleware(opts *PanicRecoveryMiddlewareOptions) func(next 
 	return func(next http.Handler) http.Handler {
 		fn := func(w http.ResponseWriter, req *http.Request) {
 			defer func() {
-				ctx := req.Context()
-				rvr := recover()
-				if rvr == http.ErrAbortHandler {
-					panic(rvr)
-				}
-				if rvr != nil {
-					leveled := aulogging.Logger.Ctx(ctx).Error().
-						With(logging.LogFieldStackTrace, string(debug.Stack())).
-						With(logging.LogFieldPanicValue, fmt.Sprintf("%v", rvr))
-					if err, isErr := rvr.(error); isErr {
-						leveled = leveled.WithErr(err)
-					}
-					leveled.Print("recovered from panic")
-					if err := render.Render(w, req, opts.ErrorResponse); err != nil {
-						panic(err)
-					}
-				}
+				logAndRenderPanic(w, req, recover(), opts.ErrorResponse)
 			}()
 
 			next.ServeHTTP(w, req)
 		}
 		return http.HandlerFunc(fn)
+	}
+}
+
+// logAndRenderPanic reports a recovered value and renders the configured error
+// response. A recovered [http.ErrAbortHandler] is never swallowed: it is
+// re-panicked so that net/http can abort the connection quietly.
+func logAndRenderPanic(w http.ResponseWriter, req *http.Request, rvr any, errResponse render.Renderer) {
+	if abortErr, isAbort := rvr.(error); isAbort && errors.Is(abortErr, http.ErrAbortHandler) {
+		panic(rvr)
+	}
+	if rvr == nil {
+		return
+	}
+
+	leveled := aulogging.Logger.Ctx(req.Context()).Error().
+		With(logging.LogFieldStackTrace, string(debug.Stack())).
+		With(logging.LogFieldPanicValue, fmt.Sprintf("%v", rvr))
+	if err, isErr := rvr.(error); isErr {
+		leveled = leveled.WithErr(err)
+	}
+	leveled.Print("recovered from panic")
+
+	if err := render.Render(w, req, errResponse); err != nil {
+		panic(err)
 	}
 }

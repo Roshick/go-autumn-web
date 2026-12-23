@@ -1,3 +1,4 @@
+//nolint:testpackage // the tests exercise unexported internals of the validation package
 package validation
 
 import (
@@ -18,6 +19,7 @@ type TestRequestBody struct {
 }
 
 func TestRequestBodyFromContext(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	testBody := TestRequestBody{Name: "John", Email: "john@localhost"}
 
@@ -29,6 +31,7 @@ func TestRequestBodyFromContext(t *testing.T) {
 }
 
 func TestDefaultContextRequestBodyMiddlewareOptions(t *testing.T) {
+	t.Parallel()
 	opts := DefaultContextRequestBodyMiddlewareOptions()
 
 	require.NotNil(t, opts)
@@ -36,12 +39,15 @@ func TestDefaultContextRequestBodyMiddlewareOptions(t *testing.T) {
 }
 
 func TestNewContextRequestBodyMiddleware(t *testing.T) {
+	t.Parallel()
 	t.Run("with nil options", func(t *testing.T) {
+		t.Parallel()
 		middleware := NewContextRequestBodyMiddleware[TestRequestBody](nil)
 		assert.NotNil(t, middleware)
 	})
 
 	t.Run("valid JSON body", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultContextRequestBodyMiddlewareOptions()
 		middleware := NewContextRequestBodyMiddleware[TestRequestBody](opts)
 
@@ -68,11 +74,12 @@ func TestNewContextRequestBodyMiddleware(t *testing.T) {
 	})
 
 	t.Run("invalid JSON body", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultContextRequestBodyMiddlewareOptions()
 		middleware := NewContextRequestBodyMiddleware[TestRequestBody](opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 		})
 
@@ -87,11 +94,12 @@ func TestNewContextRequestBodyMiddleware(t *testing.T) {
 	})
 
 	t.Run("empty body", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultContextRequestBodyMiddlewareOptions()
 		middleware := NewContextRequestBodyMiddleware[TestRequestBody](opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 		})
 
@@ -107,6 +115,7 @@ func TestNewContextRequestBodyMiddleware(t *testing.T) {
 }
 
 func TestDefaultRequiredHeaderMiddlewareOptions(t *testing.T) {
+	t.Parallel()
 	opts := DefaultRequiredHeaderMiddlewareOptions()
 
 	require.NotNil(t, opts)
@@ -114,19 +123,22 @@ func TestDefaultRequiredHeaderMiddlewareOptions(t *testing.T) {
 }
 
 func TestNewRequiredHeaderMiddleware(t *testing.T) {
+	t.Parallel()
 	headerName := "X-Required-Header"
 
 	t.Run("with nil options", func(t *testing.T) {
+		t.Parallel()
 		middleware := NewRequiredHeaderMiddleware(headerName, nil)
 		assert.NotNil(t, middleware)
 	})
 
 	t.Run("header present", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultRequiredHeaderMiddlewareOptions()
 		middleware := NewRequiredHeaderMiddleware(headerName, opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 			w.WriteHeader(http.StatusOK)
 		})
@@ -142,11 +154,12 @@ func TestNewRequiredHeaderMiddleware(t *testing.T) {
 	})
 
 	t.Run("header missing", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultRequiredHeaderMiddlewareOptions()
 		middleware := NewRequiredHeaderMiddleware(headerName, opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 		})
 
@@ -160,11 +173,12 @@ func TestNewRequiredHeaderMiddleware(t *testing.T) {
 	})
 
 	t.Run("header empty", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultRequiredHeaderMiddlewareOptions()
 		middleware := NewRequiredHeaderMiddleware(headerName, opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 		})
 

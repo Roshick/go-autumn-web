@@ -5,12 +5,14 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Roshick/go-autumn-web/security"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/Roshick/go-autumn-web/security"
 )
 
-// Test: CORS wildcard origin with credentials vulnerability
+// Test: CORS wildcard origin with credentials vulnerability.
 func TestCORSMiddleware_WildcardWithCredentials(t *testing.T) {
+	t.Parallel()
 	// Test case: User accidentally sets both wildcard and credentials
 	opts := &security.CORSMiddlewareOptions{
 		AllowOrigin:      "*",
@@ -18,7 +20,7 @@ func TestCORSMiddleware_WildcardWithCredentials(t *testing.T) {
 	}
 
 	middleware := security.NewCORSMiddleware(opts)
-	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -35,14 +37,15 @@ func TestCORSMiddleware_WildcardWithCredentials(t *testing.T) {
 	assert.Empty(t, credsHeader, "Credentials should not be allowed with wildcard origin")
 }
 
-// Test: CORS doesn't validate origin properly
+// Test: CORS doesn't validate origin properly.
 func TestCORSMiddleware_OriginReflection(t *testing.T) {
+	t.Parallel()
 	opts := &security.CORSMiddlewareOptions{
 		AllowOrigin: "https://trusted.com",
 	}
 
 	middleware := security.NewCORSMiddleware(opts)
-	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -64,12 +67,13 @@ func TestCORSMiddleware_OriginReflection(t *testing.T) {
 // Test: Vary: Origin is set when the allowed origin is not a constant
 // wildcard, so shared caches do not serve one origin's response to another.
 func TestCORSMiddleware_VaryOriginForNonWildcard(t *testing.T) {
+	t.Parallel()
 	opts := &security.CORSMiddlewareOptions{
 		AllowOrigin: "https://trusted.com",
 	}
 
 	middleware := security.NewCORSMiddleware(opts)
-	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -88,12 +92,13 @@ func TestCORSMiddleware_VaryOriginForNonWildcard(t *testing.T) {
 // Test: A constant wildcard response is origin-independent, so no Vary
 // header is needed (avoids pointless cache fragmentation).
 func TestCORSMiddleware_NoVaryForWildcard(t *testing.T) {
+	t.Parallel()
 	opts := &security.CORSMiddlewareOptions{
 		AllowOrigin: "*",
 	}
 
 	middleware := security.NewCORSMiddleware(opts)
-	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -112,6 +117,7 @@ func TestCORSMiddleware_NoVaryForWildcard(t *testing.T) {
 // Test: Preflight requests validate Access-Control-Request-Headers against
 // the allowed list instead of blindly returning 204.
 func TestCORSMiddleware_PreflightHeaderValidation(t *testing.T) {
+	t.Parallel()
 	opts := &security.CORSMiddlewareOptions{
 		AllowOrigin:            "*",
 		MaxAge:                 3600,
@@ -120,12 +126,13 @@ func TestCORSMiddleware_PreflightHeaderValidation(t *testing.T) {
 
 	handlerCalled := false
 	middleware := security.NewCORSMiddleware(opts)
-	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		handlerCalled = true
 		w.WriteHeader(http.StatusOK)
 	}))
 
 	t.Run("allowed requested headers are approved", func(t *testing.T) {
+		t.Parallel()
 		req := httptest.NewRequest(http.MethodOptions, "/", nil)
 		req.Header.Set("Access-Control-Request-Method", http.MethodPost)
 		req.Header.Set("Access-Control-Request-Headers", "X-Custom-Auth, Accept")
@@ -142,6 +149,7 @@ func TestCORSMiddleware_PreflightHeaderValidation(t *testing.T) {
 	})
 
 	t.Run("disallowed requested header is rejected", func(t *testing.T) {
+		t.Parallel()
 		req := httptest.NewRequest(http.MethodOptions, "/", nil)
 		req.Header.Set("Access-Control-Request-Method", http.MethodPost)
 		req.Header.Set("Access-Control-Request-Headers", "X-Custom-Auth, X-Unauthorized-Header")
@@ -157,6 +165,7 @@ func TestCORSMiddleware_PreflightHeaderValidation(t *testing.T) {
 	})
 
 	t.Run("validation is case-insensitive", func(t *testing.T) {
+		t.Parallel()
 		req := httptest.NewRequest(http.MethodOptions, "/", nil)
 		req.Header.Set("Access-Control-Request-Method", http.MethodPost)
 		req.Header.Set("Access-Control-Request-Headers", "x-custom-auth")
@@ -171,13 +180,14 @@ func TestCORSMiddleware_PreflightHeaderValidation(t *testing.T) {
 // Test: Only real preflights (OPTIONS + Access-Control-Request-Method) are
 // intercepted; plain OPTIONS requests fall through to the handler.
 func TestCORSMiddleware_PlainOptionsReachesHandler(t *testing.T) {
+	t.Parallel()
 	opts := &security.CORSMiddlewareOptions{
 		AllowOrigin: "*",
 	}
 
 	handlerCalled := false
 	middleware := security.NewCORSMiddleware(opts)
-	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		handlerCalled = true
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -196,12 +206,13 @@ func TestCORSMiddleware_PlainOptionsReachesHandler(t *testing.T) {
 
 // Test: A real preflight is answered with 204 No Content.
 func TestCORSMiddleware_PreflightStatusCode(t *testing.T) {
+	t.Parallel()
 	opts := &security.CORSMiddlewareOptions{
 		AllowOrigin: "*",
 	}
 
 	middleware := security.NewCORSMiddleware(opts)
-	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 

@@ -1,3 +1,4 @@
+//nolint:testpackage // the tests exercise unexported internals of the auth package
 package auth
 
 import (
@@ -53,6 +54,7 @@ func signToken(t *testing.T, key jwk.Key) []byte {
 }
 
 func TestRemoteKeySetProvider(t *testing.T) {
+	t.Parallel()
 	priv, set := newSigningKey(t, "key-1")
 	fetcher := &staticFetcher{set: set}
 	provider := NewRemoteKeySetProvider(testKeySetURL, fetcher)
@@ -65,18 +67,20 @@ func TestRemoteKeySetProvider(t *testing.T) {
 }
 
 func TestRemoteKeySetProviderUnknownKeyID(t *testing.T) {
+	t.Parallel()
 	priv, _ := newSigningKey(t, "key-1")
 	_, otherSet := newSigningKey(t, "key-2")
 	provider := NewRemoteKeySetProvider(testKeySetURL, &staticFetcher{set: otherSet})
 
 	_, err := jwt.Parse(signToken(t, priv), jwt.WithKeyProvider(provider))
 	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrRemoteKeySetKeyNotFound,
+	require.ErrorIs(t, err, ErrRemoteKeySetKeyNotFound,
 		"unknown kid must be detectable via errors.Is so callers can distinguish key rotation from other failures")
 	assert.Contains(t, err.Error(), "key-1")
 }
 
 func TestRemoteKeySetProviderMissingKeyID(t *testing.T) {
+	t.Parallel()
 	priv, set := newSigningKey(t, "key-1")
 	require.NoError(t, priv.Remove(jwk.KeyIDKey))
 	provider := NewRemoteKeySetProvider(testKeySetURL, &staticFetcher{set: set})
@@ -87,6 +91,7 @@ func TestRemoteKeySetProviderMissingKeyID(t *testing.T) {
 }
 
 func TestRemoteKeySetProviderDefaultFetcherIsWhitelisted(t *testing.T) {
+	t.Parallel()
 	provider, ok := NewRemoteKeySetProvider(testKeySetURL, nil).(*RemoteKeySetProvider)
 	require.True(t, ok)
 	require.NotNil(t, provider.fetcher)

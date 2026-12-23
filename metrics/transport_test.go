@@ -1,3 +1,4 @@
+//nolint:testpackage // the tests exercise unexported internals of the metrics package
 package metrics
 
 import (
@@ -12,7 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// MockRoundTripper is a test double for http.RoundTripper
+// contextKey is an unexported type used as the key of test context values.
+type contextKey string
+
+// testContextKey is the key under which these tests store a value.
+const testContextKey contextKey = "test-key"
+
+// MockRoundTripper is a test double for [http.RoundTripper].
 type MockRoundTripper struct {
 	capturedRequest  *http.Request
 	responseToReturn *http.Response
@@ -29,7 +36,7 @@ func (m *MockRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) 
 	}
 	// Default response
 	return &http.Response{
-		StatusCode:    200,
+		StatusCode:    http.StatusOK,
 		Body:          http.NoBody,
 		Header:        make(http.Header),
 		ContentLength: 0,
@@ -37,14 +44,17 @@ func (m *MockRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) 
 }
 
 func TestDefaultRequestMetricsTransportOptions(t *testing.T) {
+	t.Parallel()
 	opts := DefaultRequestMetricsTransportOptions()
 	require.NotNil(t, opts)
 }
 
 func TestNewRequestMetricsTransport(t *testing.T) {
+	t.Parallel()
 	clientName := "test-client"
 
 	t.Run("with custom round tripper and client name", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		opts := DefaultRequestMetricsTransportOptions()
 
@@ -63,6 +73,7 @@ func TestNewRequestMetricsTransport(t *testing.T) {
 	})
 
 	t.Run("with nil round tripper uses default", func(t *testing.T) {
+		t.Parallel()
 		transport := NewRequestMetricsTransport(nil, clientName, nil)
 
 		require.NotNil(t, transport)
@@ -72,6 +83,7 @@ func TestNewRequestMetricsTransport(t *testing.T) {
 	})
 
 	t.Run("with nil options uses default", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 
 		transport := NewRequestMetricsTransport(mockRT, clientName, nil)
@@ -81,13 +93,15 @@ func TestNewRequestMetricsTransport(t *testing.T) {
 	})
 
 	t.Run("with empty client name", func(t *testing.T) {
+		t.Parallel()
 		transport := NewRequestMetricsTransport(nil, "", nil)
 
 		require.NotNil(t, transport)
-		assert.Equal(t, "", transport.clientName)
+		assert.Empty(t, transport.clientName)
 	})
 
 	t.Run("client name with hyphens gets sanitized in meter name", func(t *testing.T) {
+		t.Parallel()
 		transport := NewRequestMetricsTransport(nil, "my-client-name", nil)
 
 		require.NotNil(t, transport)
@@ -98,10 +112,12 @@ func TestNewRequestMetricsTransport(t *testing.T) {
 }
 
 func TestRequestMetricsTransport_RoundTrip(t *testing.T) {
+	t.Parallel()
 	t.Run("successful request with content", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{
 			responseToReturn: &http.Response{
-				StatusCode:    200,
+				StatusCode:    http.StatusOK,
 				Body:          http.NoBody,
 				Header:        make(http.Header),
 				ContentLength: 150,
@@ -127,6 +143,7 @@ func TestRequestMetricsTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("failed request with error", func(t *testing.T) {
+		t.Parallel()
 		expectedErr := errors.New("network timeout")
 		mockRT := &MockRoundTripper{
 			errorToReturn: expectedErr,
@@ -138,7 +155,7 @@ func TestRequestMetricsTransport_RoundTrip(t *testing.T) {
 
 		resp, err := transport.RoundTrip(req)
 
-		assert.Error(t, err)
+		require.Error(t, err)
 		assert.Equal(t, expectedErr, err)
 		assert.Nil(t, resp)
 
@@ -148,6 +165,7 @@ func TestRequestMetricsTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("request with different HTTP methods", func(t *testing.T) {
+		t.Parallel()
 		methods := []string{
 			http.MethodGet,
 			http.MethodPost,
@@ -160,9 +178,10 @@ func TestRequestMetricsTransport_RoundTrip(t *testing.T) {
 
 		for _, method := range methods {
 			t.Run(method, func(t *testing.T) {
+				t.Parallel()
 				mockRT := &MockRoundTripper{
 					responseToReturn: &http.Response{
-						StatusCode: 200,
+						StatusCode: http.StatusOK,
 						Body:       http.NoBody,
 						Header:     make(http.Header),
 					},
@@ -185,10 +204,12 @@ func TestRequestMetricsTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("request with different status codes", func(t *testing.T) {
+		t.Parallel()
 		statusCodes := []int{200, 201, 400, 401, 404, 500, 502}
 
 		for _, statusCode := range statusCodes {
 			t.Run(http.StatusText(statusCode), func(t *testing.T) {
+				t.Parallel()
 				mockRT := &MockRoundTripper{
 					responseToReturn: &http.Response{
 						StatusCode: statusCode,
@@ -211,10 +232,11 @@ func TestRequestMetricsTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("preserves request context", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		transport := NewRequestMetricsTransport(mockRT, "context-test", nil)
 
-		ctx := context.WithValue(context.Background(), "test-key", "test-value")
+		ctx := context.WithValue(context.Background(), testContextKey, "test-value")
 		req := httptest.NewRequest(http.MethodGet, "https://api.localhost/test", nil)
 		req = req.WithContext(ctx)
 
@@ -225,13 +247,14 @@ func TestRequestMetricsTransport_RoundTrip(t *testing.T) {
 
 		// Context should be preserved
 		assert.Equal(t, ctx, mockRT.capturedRequest.Context())
-		assert.Equal(t, "test-value", mockRT.capturedRequest.Context().Value("test-key"))
+		assert.Equal(t, "test-value", mockRT.capturedRequest.Context().Value(testContextKey))
 	})
 
 	t.Run("handles zero content length", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{
 			responseToReturn: &http.Response{
-				StatusCode:    204, // No Content
+				StatusCode:    http.StatusNoContent, // No Content
 				Body:          http.NoBody,
 				Header:        make(http.Header),
 				ContentLength: 0,
@@ -253,7 +276,9 @@ func TestRequestMetricsTransport_RoundTrip(t *testing.T) {
 }
 
 func TestRequestMetricsTransport_RecordMethods(t *testing.T) {
+	t.Parallel()
 	t.Run("recordRequest with positive size", func(t *testing.T) {
+		t.Parallel()
 		transport := NewRequestMetricsTransport(nil, "record-test", nil)
 		ctx := context.Background()
 		req := httptest.NewRequest(http.MethodPost, "https://api.localhost/test", strings.NewReader("test body"))
@@ -266,6 +291,7 @@ func TestRequestMetricsTransport_RecordMethods(t *testing.T) {
 	})
 
 	t.Run("recordRequest with zero size", func(t *testing.T) {
+		t.Parallel()
 		transport := NewRequestMetricsTransport(nil, "record-test", nil)
 		ctx := context.Background()
 		req := httptest.NewRequest(http.MethodGet, "https://api.localhost/test", nil)
@@ -277,11 +303,12 @@ func TestRequestMetricsTransport_RecordMethods(t *testing.T) {
 	})
 
 	t.Run("recordResponse with success", func(t *testing.T) {
+		t.Parallel()
 		transport := NewRequestMetricsTransport(nil, "record-test", nil)
 		ctx := context.Background()
 		req := httptest.NewRequest(http.MethodGet, "https://api.localhost/test", nil)
 		resp := &http.Response{
-			StatusCode:    200,
+			StatusCode:    http.StatusOK,
 			ContentLength: 50,
 		}
 
@@ -291,6 +318,7 @@ func TestRequestMetricsTransport_RecordMethods(t *testing.T) {
 	})
 
 	t.Run("recordResponse with error", func(t *testing.T) {
+		t.Parallel()
 		transport := NewRequestMetricsTransport(nil, "record-test", nil)
 		ctx := context.Background()
 		req := httptest.NewRequest(http.MethodPost, "https://api.localhost/test", nil)
@@ -302,11 +330,12 @@ func TestRequestMetricsTransport_RecordMethods(t *testing.T) {
 	})
 
 	t.Run("recordResponse without client name", func(t *testing.T) {
+		t.Parallel()
 		transport := NewRequestMetricsTransport(nil, "", nil)
 		ctx := context.Background()
 		req := httptest.NewRequest(http.MethodPut, "https://api.localhost/test", nil)
 		resp := &http.Response{
-			StatusCode:    201,
+			StatusCode:    http.StatusCreated,
 			ContentLength: 75,
 		}
 
@@ -317,6 +346,7 @@ func TestRequestMetricsTransport_RecordMethods(t *testing.T) {
 }
 
 func TestRequestMetricsTransport_ImplementsRoundTripper(t *testing.T) {
+	t.Parallel()
 	transport := NewRequestMetricsTransport(nil, "interface-test", nil)
 
 	// Verify it implements http.RoundTripper interface

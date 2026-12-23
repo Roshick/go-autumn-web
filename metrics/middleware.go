@@ -21,15 +21,13 @@ func DefaultRequestMetricsMiddlewareOptions() *RequestMetricsMiddlewareOptions {
 	return &RequestMetricsMiddlewareOptions{}
 }
 
-func NewRequestMetricsMiddleware(opts *RequestMetricsMiddlewareOptions) func(next http.Handler) http.Handler {
-	if opts == nil {
-		opts = DefaultRequestMetricsMiddlewareOptions()
-	}
-
+func NewRequestMetricsMiddleware(_ *RequestMetricsMiddlewareOptions) func(next http.Handler) http.Handler {
 	meter := otel.GetMeterProvider().Meter("server")
 	httpServerReqDuration, err := meter.Float64Histogram(
 		"http.server.request.duration",
-		metric.WithDescription("Duration of HTTP server requests in seconds, partitioned by status code, method, and route."),
+		metric.WithDescription(
+			"Duration of HTTP server requests in seconds, partitioned by status code, method, and route.",
+		),
 	)
 	if err != nil {
 		aulogging.Logger.NoCtx().Error().WithErr(err).Print("failed to initialize request metrics middleware")
@@ -46,9 +44,9 @@ func NewRequestMetricsMiddleware(opts *RequestMetricsMiddlewareOptions) func(nex
 
 			routeCtx := chi.RouteContext(req.Context())
 			routePattern := strings.Join(routeCtx.RoutePatterns, "")
-			routePattern = strings.Replace(routePattern, "/*/", "/", -1)
+			routePattern = strings.ReplaceAll(routePattern, "/*/", "/")
 
-			duration := float64(time.Since(start).Microseconds()) / 1000000
+			duration := time.Since(start).Seconds()
 			httpServerReqDuration.Record(req.Context(), duration, metric.WithAttributes(
 				attribute.String("http.request.method", req.Method),
 				attribute.Int("http.response.status_code", ww.Status()),

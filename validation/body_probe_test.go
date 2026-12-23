@@ -12,8 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	webvalidation "github.com/Roshick/go-autumn-web/validation"
 	"github.com/stretchr/testify/assert"
+
+	webvalidation "github.com/Roshick/go-autumn-web/validation"
 )
 
 type probeBody struct {
@@ -24,6 +25,7 @@ type probeBody struct {
 // larger than the default limit (1 MiB) is rejected with a 4xx error and the
 // handler is never invoked.
 func TestContextRequestBodyMiddleware_OversizedBodyRejected(t *testing.T) {
+	t.Parallel()
 	const size = 8 << 20 // 8 MiB, far above the 1 MiB default
 	bigData := strings.Repeat("x", size)
 	body := `{"data":` + `"` + bigData + `"}`
@@ -50,6 +52,7 @@ func TestContextRequestBodyMiddleware_OversizedBodyRejected(t *testing.T) {
 // TestContextRequestBodyMiddleware_BodyUnderLimitAccepted verifies that a
 // normal body under the limit still decodes into the context.
 func TestContextRequestBodyMiddleware_BodyUnderLimitAccepted(t *testing.T) {
+	t.Parallel()
 	var gotLen int
 	h := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		got := webvalidation.RequestBodyFromContext[probeBody](req.Context())
@@ -70,10 +73,11 @@ func TestContextRequestBodyMiddleware_BodyUnderLimitAccepted(t *testing.T) {
 // TestContextRequestBodyMiddleware_CustomLimitRespected verifies a custom
 // MaxBodyBytes setting.
 func TestContextRequestBodyMiddleware_CustomLimitRespected(t *testing.T) {
+	t.Parallel()
 	body := `{"data":"` + strings.Repeat("x", 2048) + `"}`
 
 	called := false
-	h := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		called = true
 		w.WriteHeader(http.StatusOK)
 	})
@@ -93,8 +97,9 @@ func TestContextRequestBodyMiddleware_CustomLimitRespected(t *testing.T) {
 // TestContextRequestBodyMiddleware_MalformedBodyRejected documents that a
 // malformed JSON body is rejected with 4xx and the handler is not invoked.
 func TestContextRequestBodyMiddleware_MalformedBodyRejected(t *testing.T) {
+	t.Parallel()
 	called := false
-	h := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	h := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 		called = true
 	})
 
@@ -108,13 +113,15 @@ func TestContextRequestBodyMiddleware_MalformedBodyRejected(t *testing.T) {
 }
 
 func TestContextRequestBodyMiddleware_RejectsTrailingData(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]string{
 		"second JSON value": `{"data":"first"} {"data":"second"}`,
 		"trailing junk":     `{"data":"first"} garbage`,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			called := false
-			h := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			h := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 				called = true
 			})
 
@@ -131,6 +138,7 @@ func TestContextRequestBodyMiddleware_RejectsTrailingData(t *testing.T) {
 }
 
 func TestContextRequestBodyMiddleware_AcceptsWhitespaceAtExactLimit(t *testing.T) {
+	t.Parallel()
 	body := `{"data":"x"}`
 	const limit = 16
 	body += strings.Repeat(" ", limit-len(body))
@@ -152,6 +160,7 @@ func TestContextRequestBodyMiddleware_AcceptsWhitespaceAtExactLimit(t *testing.T
 }
 
 func TestContextRequestBodyMiddleware_RejectsOversizedTrailingWhitespaceFromStream(t *testing.T) {
+	t.Parallel()
 	reader, writer := io.Pipe()
 	writerDone := make(chan struct{})
 	go func() {
@@ -160,7 +169,7 @@ func TestContextRequestBodyMiddleware_RejectsOversizedTrailingWhitespaceFromStre
 		if _, err := io.WriteString(writer, `{"data":"x"}`); err != nil {
 			return
 		}
-		for i := 0; i < 8; i++ {
+		for range 8 {
 			if _, err := io.WriteString(writer, strings.Repeat(" ", 8)); err != nil {
 				return
 			}
@@ -168,7 +177,7 @@ func TestContextRequestBodyMiddleware_RejectsOversizedTrailingWhitespaceFromStre
 	}()
 
 	called := false
-	h := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	h := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 		called = true
 	})
 	mw := webvalidation.NewContextRequestBodyMiddleware[probeBody](&webvalidation.ContextRequestBodyMiddlewareOptions{

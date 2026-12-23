@@ -6,12 +6,13 @@ import (
 	"net/http"
 	"strings"
 
-	weberrors "github.com/Roshick/go-autumn-web/errors"
-	"github.com/Roshick/go-autumn-web/header"
-	"github.com/Roshick/go-autumn-web/logging"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 	"github.com/go-chi/render"
 	"github.com/lestrrat-go/jwx/v4/jwt"
+
+	weberrors "github.com/Roshick/go-autumn-web/errors"
+	"github.com/Roshick/go-autumn-web/header"
+	"github.com/Roshick/go-autumn-web/logging"
 )
 
 // AuthorizationMiddleware //
@@ -57,15 +58,12 @@ type AllowBearerTokenUserOptions struct {
 func AllowBearerTokenUser(opts AllowBearerTokenUserOptions) AuthorizationFn {
 	return func(req *http.Request) bool {
 		_, err := jwt.ParseRequest(req, opts.ParseOptions...)
-		if err != nil {
-			return false
-		}
-		return true
+		return err == nil
 	}
 }
 
 func RejectAll() AuthorizationFn {
-	return func(req *http.Request) bool {
+	return func(_ *http.Request) bool {
 		return false
 	}
 }
@@ -140,11 +138,13 @@ func logAuthorizationFailure(req *http.Request) {
 		Print("authorization failed")
 }
 
-// ContextJWTMiddleware //
-
 // ContextJWTMiddleware parses the bearer token of a request and puts the
 // resulting JWT into the request context (see ContextWithJWT and
 // JWTFromContext).
+
+// ContextJWTMiddleware //
+
+// ContextJWTMiddlewareOptions configures ContextJWTMiddleware.
 //
 // # Security: this middleware intentionally does NOT verify the token
 //

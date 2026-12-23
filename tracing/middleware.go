@@ -6,26 +6,27 @@ import (
 	"net/http"
 
 	slogging "github.com/Roshick/go-autumn-slog"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/Roshick/go-autumn-web/header"
 	"github.com/Roshick/go-autumn-web/logging"
-	"go.opentelemetry.io/otel/trace"
 )
 
 // TracingLoggerMiddleware //
 
-type TracingLoggerMiddlewareOptions struct {
+type LoggerMiddlewareOptions struct {
 	LogFieldTraceID string
 	LogFieldSpanID  string
 }
 
-func DefaultTracingLoggerMiddlewareOptions() *TracingLoggerMiddlewareOptions {
-	return &TracingLoggerMiddlewareOptions{
+func DefaultTracingLoggerMiddlewareOptions() *LoggerMiddlewareOptions {
+	return &LoggerMiddlewareOptions{
 		LogFieldTraceID: logging.LogFieldTraceID,
 		LogFieldSpanID:  logging.LogFieldSpanID,
 	}
 }
 
-func NewTracingLoggerMiddleware(opts *TracingLoggerMiddlewareOptions) func(next http.Handler) http.Handler {
+func NewTracingLoggerMiddleware(opts *LoggerMiddlewareOptions) func(next http.Handler) http.Handler {
 	if opts == nil {
 		opts = DefaultTracingLoggerMiddlewareOptions()
 	}
@@ -105,7 +106,7 @@ func sanitizeRequestID(id string, maxLength int) string {
 	if id == "" || len(id) > maxLength {
 		return ""
 	}
-	for i := 0; i < len(id); i++ {
+	for i := range len(id) {
 		c := id[i]
 		if c < 0x20 || c > 0x7E {
 			return ""
@@ -159,15 +160,24 @@ func NewRequestIDLoggerMiddleware(opts *RequestIDLoggerMiddlewareOptions) func(n
 // could be determined". There is deliberately no timestamp/math-random
 // fallback: a predictable request ID is guessable and forgeable, which is
 // worse than no correlation ID at all.
+// UUID v4 layout constants, see RFC 4122 section 4.1.2 and 4.4.
+const (
+	uuidLength       = 16
+	uuidVersionMask  = 0x0f
+	uuidVersionValue = 0x40
+	uuidVariantMask  = 0x3f
+	uuidVariantValue = 0x80
+)
+
 func DefaultRequestIDGenerator() string {
-	b := make([]byte, 16)
+	b := make([]byte, uuidLength)
 	if _, err := rand.Read(b); err != nil {
 		return ""
 	}
 
 	// Set version (4) and variant bits according to RFC 4122
-	b[6] = (b[6] & 0x0f) | 0x40 // Version 4
-	b[8] = (b[8] & 0x3f) | 0x80 // Variant 10
+	b[6] = (b[6] & uuidVersionMask) | uuidVersionValue // Version 4
+	b[8] = (b[8] & uuidVariantMask) | uuidVariantValue // Variant 10
 
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
