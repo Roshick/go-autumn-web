@@ -107,8 +107,9 @@ func restoreLogger(logger auloggingapi.LoggingImplementation) func() {
 
 // ---- tests -----------------------------------------------------------------
 
+//
+//nolint:paralleltest // must stay sequential: it swaps the global aulogging.Logger while parallel tests in this package log foreign entries into it
 func TestAuthorizationMiddleware_LogsFailureOnRejectedRequest(t *testing.T) {
-	t.Parallel()
 	entries := useFakeLogger(t)
 
 	handlerCalled := false
@@ -132,8 +133,9 @@ func TestAuthorizationMiddleware_LogsFailureOnRejectedRequest(t *testing.T) {
 	assert.Equal(t, "probe-agent", (*entries)[0].fields["user-agent"])
 }
 
+//
+//nolint:paralleltest // must stay sequential: it swaps the global aulogging.Logger while parallel tests in this package log foreign entries into it
 func TestAuthorizationMiddleware_NoLogOnSuccessfulRequest(t *testing.T) {
-	t.Parallel()
 	entries := useFakeLogger(t)
 
 	mw := auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
@@ -145,8 +147,9 @@ func TestAuthorizationMiddleware_NoLogOnSuccessfulRequest(t *testing.T) {
 	assert.Empty(t, *entries, "successful requests must not produce audit log entries")
 }
 
+//
+//nolint:paralleltest // must stay sequential: it swaps the global aulogging.Logger while parallel tests in this package log foreign entries into it
 func TestAuthorizationMiddleware_LogsOncePerRejectedRequest(t *testing.T) {
-	t.Parallel()
 	entries := useFakeLogger(t)
 
 	mw := auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{

@@ -125,8 +125,9 @@ func requestWithSlogLogger(path string) *http.Request {
 // WarningStatusCodeThreshold=0, so even a 200 response was logged at WARN
 // level. Per-field defaulting now makes the zero value behave like the
 // defaults (threshold 500).
+//
+//nolint:paralleltest // must stay sequential: it swaps the global aulogging.Logger while parallel tests in this package log foreign entries into it
 func TestRequestLoggerMiddleware_ZeroValueOptsBehavesLikeDefaults(t *testing.T) {
-	t.Parallel()
 	entries := useFakeLogger(t)
 
 	okHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -146,8 +147,9 @@ func TestRequestLoggerMiddleware_ZeroValueOptsBehavesLikeDefaults(t *testing.T) 
 
 // TestRequestLoggerMiddleware_DefaultOptsLogsInfo is the control: the default
 // options struct applies the 500 threshold, so 200 responses log at INFO.
+//
+//nolint:paralleltest // must stay sequential: it swaps the global aulogging.Logger while parallel tests in this package log foreign entries into it
 func TestRequestLoggerMiddleware_DefaultOptsLogsInfo(t *testing.T) {
-	t.Parallel()
 	entries := useFakeLogger(t)
 
 	okHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
