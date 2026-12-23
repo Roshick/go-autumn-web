@@ -32,6 +32,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      GOEXPERIMENT: jsonv2
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
