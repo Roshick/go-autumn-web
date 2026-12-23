@@ -1,3 +1,4 @@
+//nolint:testpackage // the tests exercise unexported internals of the auth package
 package auth
 
 import (
@@ -11,6 +12,7 @@ import (
 )
 
 func TestAllowBasicAuthUser(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		options        AllowBasicAuthUserOptions
@@ -51,6 +53,7 @@ func TestAllowBasicAuthUser(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			authFn := AllowBasicAuthUser(tt.options)
 
 			req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -65,6 +68,7 @@ func TestAllowBasicAuthUser(t *testing.T) {
 }
 
 func TestRejectAll(t *testing.T) {
+	t.Parallel()
 	authFn := RejectAll()
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 
@@ -73,6 +77,7 @@ func TestRejectAll(t *testing.T) {
 }
 
 func TestDefaultAuthorizationMiddlewareOptions(t *testing.T) {
+	t.Parallel()
 	opts := DefaultAuthorizationMiddlewareOptions()
 
 	require.NotNil(t, opts)
@@ -81,12 +86,15 @@ func TestDefaultAuthorizationMiddlewareOptions(t *testing.T) {
 }
 
 func TestNewAuthorizationMiddleware(t *testing.T) {
+	t.Parallel()
 	t.Run("with nil options", func(t *testing.T) {
+		t.Parallel()
 		middleware := NewAuthorizationMiddleware(nil)
 		assert.NotNil(t, middleware)
 	})
 
 	t.Run("authorization success", func(t *testing.T) {
+		t.Parallel()
 		opts := &AuthorizationMiddlewareOptions{
 			AuthorizationFns: []AuthorizationFn{
 				func(*http.Request) bool { return true },
@@ -96,7 +104,7 @@ func TestNewAuthorizationMiddleware(t *testing.T) {
 		middleware := NewAuthorizationMiddleware(opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 			w.WriteHeader(http.StatusOK)
 		})
@@ -111,6 +119,7 @@ func TestNewAuthorizationMiddleware(t *testing.T) {
 	})
 
 	t.Run("authorization failure", func(t *testing.T) {
+		t.Parallel()
 		opts := &AuthorizationMiddlewareOptions{
 			AuthorizationFns: []AuthorizationFn{
 				func(*http.Request) bool { return false },
@@ -121,7 +130,7 @@ func TestNewAuthorizationMiddleware(t *testing.T) {
 		middleware := NewAuthorizationMiddleware(opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 		})
 
@@ -135,6 +144,7 @@ func TestNewAuthorizationMiddleware(t *testing.T) {
 	})
 
 	t.Run("multiple authorization functions", func(t *testing.T) {
+		t.Parallel()
 		opts := &AuthorizationMiddlewareOptions{
 			AuthorizationFns: []AuthorizationFn{
 				func(*http.Request) bool { return false }, // First one fails
@@ -145,7 +155,7 @@ func TestNewAuthorizationMiddleware(t *testing.T) {
 		middleware := NewAuthorizationMiddleware(opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 			w.WriteHeader(http.StatusOK)
 		})

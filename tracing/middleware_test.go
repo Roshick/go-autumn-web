@@ -1,3 +1,4 @@
+//nolint:testpackage // the tests exercise unexported internals of the tracing package
 package tracing
 
 import (
@@ -13,6 +14,7 @@ import (
 )
 
 func TestDefaultTracingLoggerMiddlewareOptions(t *testing.T) {
+	t.Parallel()
 	opts := DefaultTracingLoggerMiddlewareOptions()
 
 	require.NotNil(t, opts)
@@ -21,20 +23,23 @@ func TestDefaultTracingLoggerMiddlewareOptions(t *testing.T) {
 }
 
 func TestNewTracingLoggerMiddleware(t *testing.T) {
+	t.Parallel()
 	t.Run("with nil options", func(t *testing.T) {
+		t.Parallel()
 		middleware := NewTracingLoggerMiddleware(nil)
 		assert.NotNil(t, middleware)
 	})
 
 	t.Run("middleware execution without span context", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultTracingLoggerMiddlewareOptions()
 		middleware := NewTracingLoggerMiddleware(opts)
 
 		handlerCalled := false
-		var receivedContext context.Context
+		receivedContexts := make([]context.Context, 0, 1)
 		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			handlerCalled = true
-			receivedContext = r.Context()
+			receivedContexts = append(receivedContexts, r.Context())
 			w.WriteHeader(http.StatusOK)
 		})
 
@@ -44,12 +49,14 @@ func TestNewTracingLoggerMiddleware(t *testing.T) {
 		middleware(testHandler).ServeHTTP(rr, req)
 
 		assert.True(t, handlerCalled)
-		assert.NotNil(t, receivedContext)
+		require.Len(t, receivedContexts, 1)
+		assert.NotNil(t, receivedContexts[0])
 		assert.Equal(t, http.StatusOK, rr.Code)
 	})
 
 	t.Run("middleware execution with span context", func(t *testing.T) {
-		opts := &TracingLoggerMiddlewareOptions{
+		t.Parallel()
+		opts := &LoggerMiddlewareOptions{
 			LogFieldTraceID: "trace_id",
 			LogFieldSpanID:  "span_id",
 		}
@@ -64,10 +71,10 @@ func TestNewTracingLoggerMiddleware(t *testing.T) {
 		})
 
 		handlerCalled := false
-		var receivedContext context.Context
+		receivedContexts := make([]context.Context, 0, 1)
 		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			handlerCalled = true
-			receivedContext = r.Context()
+			receivedContexts = append(receivedContexts, r.Context())
 			w.WriteHeader(http.StatusOK)
 		})
 
@@ -78,12 +85,14 @@ func TestNewTracingLoggerMiddleware(t *testing.T) {
 		middleware(testHandler).ServeHTTP(rr, req)
 
 		assert.True(t, handlerCalled)
-		assert.NotNil(t, receivedContext)
+		require.Len(t, receivedContexts, 1)
+		assert.NotNil(t, receivedContexts[0])
 		assert.Equal(t, http.StatusOK, rr.Code)
 	})
 }
 
 func TestDefaultRequestIDHeaderMiddlewareOptions(t *testing.T) {
+	t.Parallel()
 	opts := DefaultRequestIDHeaderMiddlewareOptions()
 
 	require.NotNil(t, opts)
@@ -92,17 +101,20 @@ func TestDefaultRequestIDHeaderMiddlewareOptions(t *testing.T) {
 }
 
 func TestNewRequestIDHeaderMiddleware(t *testing.T) {
+	t.Parallel()
 	t.Run("with nil options", func(t *testing.T) {
+		t.Parallel()
 		middleware := NewRequestIDHeaderMiddleware(nil)
 		assert.NotNil(t, middleware)
 	})
 
 	t.Run("middleware execution with existing request ID", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultRequestIDHeaderMiddlewareOptions()
 		middleware := NewRequestIDHeaderMiddleware(opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 			w.WriteHeader(http.StatusOK)
 		})
@@ -119,11 +131,12 @@ func TestNewRequestIDHeaderMiddleware(t *testing.T) {
 	})
 
 	t.Run("middleware execution without request ID", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultRequestIDHeaderMiddlewareOptions()
 		middleware := NewRequestIDHeaderMiddleware(opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 			w.WriteHeader(http.StatusOK)
 		})
@@ -140,24 +153,28 @@ func TestNewRequestIDHeaderMiddleware(t *testing.T) {
 }
 
 func TestDefaultRequestIDLoggerMiddlewareOptions(t *testing.T) {
+	t.Parallel()
 	opts := DefaultRequestIDLoggerMiddlewareOptions()
 	assert.NotEmpty(t, opts.LogFieldName)
 }
 
 func TestNewRequestIDLoggerMiddleware(t *testing.T) {
+	t.Parallel()
 	t.Run("with nil options", func(t *testing.T) {
+		t.Parallel()
 		middleware := NewRequestIDLoggerMiddleware(nil)
 		assert.NotNil(t, middleware)
 	})
 
 	t.Run("middleware execution", func(t *testing.T) {
+		t.Parallel()
 		opts := &RequestIDLoggerMiddlewareOptions{
 			LogFieldName: "request_id",
 		}
 		middleware := NewRequestIDLoggerMiddleware(opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 			w.WriteHeader(http.StatusOK)
 		})
@@ -173,6 +190,7 @@ func TestNewRequestIDLoggerMiddleware(t *testing.T) {
 }
 
 func TestDefaultRequestIDGenerator(t *testing.T) {
+	t.Parallel()
 	// Test that the generator produces valid UUID-like strings
 	id1 := DefaultRequestIDGenerator()
 	id2 := DefaultRequestIDGenerator()
@@ -190,6 +208,7 @@ func TestDefaultRequestIDGenerator(t *testing.T) {
 }
 
 func TestRequestIDHeaderMiddleware_EmptyGeneratorYieldsNoID(t *testing.T) {
+	t.Parallel()
 	// A generator that returns "" (crypto/rand unavailable) must not produce
 	// a predictable fallback ID: no header and no context ID are set.
 	var seen *string

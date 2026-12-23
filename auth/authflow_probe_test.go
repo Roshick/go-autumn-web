@@ -17,12 +17,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Roshick/go-autumn-web/auth"
-	weberrors "github.com/Roshick/go-autumn-web/errors"
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Roshick/go-autumn-web/auth"
+	weberrors "github.com/Roshick/go-autumn-web/errors"
 )
 
 const realKey = "super-secret-server-key"
@@ -51,6 +52,7 @@ func getWithBearer(token string) (*http.Request, *httptest.ResponseRecorder) {
 
 // Probe 1: empty ParseOptions must NOT accept a token signed with an attacker key.
 func TestAllowBearerTokenUser_EmptyParseOptions_AttackerToken(t *testing.T) {
+	t.Parallel()
 	fn := auth.AllowBearerTokenUser(auth.AllowBearerTokenUserOptions{})
 	req, _ := getWithBearer(signedToken(t, "attacker", "attacker-chosen-secret", false))
 	accepted := fn(req)
@@ -61,6 +63,7 @@ func TestAllowBearerTokenUser_EmptyParseOptions_AttackerToken(t *testing.T) {
 // Probe 2: empty ParseOptions with a token signed with the real key — is the
 // empty-opts configuration usable at all (i.e. does jwx verify by default)?
 func TestAllowBearerTokenUser_EmptyParseOptions_RealToken(t *testing.T) {
+	t.Parallel()
 	fn := auth.AllowBearerTokenUser(auth.AllowBearerTokenUserOptions{})
 	req, _ := getWithBearer(signedToken(t, "alice", realKey, false))
 	accepted := fn(req)
@@ -73,6 +76,7 @@ func TestAllowBearerTokenUser_EmptyParseOptions_RealToken(t *testing.T) {
 // Probe 3: properly-configured verification accepts the real token and
 // rejects the attacker-keyed token.
 func TestAllowBearerTokenUser_WithKeyConfig(t *testing.T) {
+	t.Parallel()
 	opts := auth.AllowBearerTokenUserOptions{
 		ParseOptions: []jwt.ParseOption{
 			jwt.WithKey(jwa.HS256(), []byte(realKey)),
@@ -94,6 +98,7 @@ func TestAllowBearerTokenUser_WithKeyConfig(t *testing.T) {
 // in front of ContextJWTMiddleware: forged token must be blocked BEFORE the
 // handler runs; valid token passes and claims are available.
 func TestComposedFlow_AuthorizationPlusContextJWT(t *testing.T) {
+	t.Parallel()
 	var seenSub any
 	handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		tok := auth.JWTFromContext(req.Context())

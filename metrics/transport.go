@@ -30,7 +30,11 @@ type RequestMetricsTransport struct {
 	httpClientResBytes  metric.Float64Histogram
 }
 
-func NewRequestMetricsTransport(base http.RoundTripper, clientName string, opts *RequestMetricsTransportOptions) *RequestMetricsTransport {
+func NewRequestMetricsTransport(
+	base http.RoundTripper,
+	clientName string,
+	opts *RequestMetricsTransportOptions,
+) *RequestMetricsTransport {
 	if base == nil {
 		base = http.DefaultTransport
 	}
@@ -95,7 +99,12 @@ func (t *RequestMetricsTransport) recordRequest(ctx context.Context, req *http.R
 	}
 }
 
-func (t *RequestMetricsTransport) recordResponse(ctx context.Context, req *http.Request, resp *http.Response, err error) {
+func (t *RequestMetricsTransport) recordResponse(
+	ctx context.Context,
+	req *http.Request,
+	resp *http.Response,
+	err error,
+) {
 	var statusCode, size int
 	if resp != nil {
 		statusCode = resp.StatusCode

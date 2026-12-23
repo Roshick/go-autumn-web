@@ -3,25 +3,29 @@ package testutils
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"io"
 	"net/http"
-
-	"github.com/stretchr/testify/require"
-
 	"net/url"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
-// MatchingAlgorithm represents the strategy for selecting expected interactions
+// ErrNoResponseConfigured is returned by [MockInteractionTransport.RoundTrip] when the matched
+// expected interaction has no response configured, because a transport must not return an empty
+// response pair.
+var ErrNoResponseConfigured = errors.New("no response configured for the matched expected interaction")
+
+// MatchingAlgorithm represents the strategy for selecting expected interactions.
 type MatchingAlgorithm int
 
 const (
-	// Exact uses interactions in the exact order they were added, consuming them as they are used
+	// Exact uses interactions in the exact order they were added, consuming them as they are used.
 	Exact MatchingAlgorithm = iota
-	// FirstMatch returns the first interaction that matches the request, keeping the interaction in the pool
+	// FirstMatch returns the first interaction that matches the request, keeping the interaction in the pool.
 	FirstMatch
 )
 
@@ -35,13 +39,13 @@ func (r *ExpectedInteraction) WillReturnResponse(response *TestResponse) {
 	r.response = response
 }
 
-// IgnoreQueryParams sets whether to ignore query parameters when matching URLs
+// IgnoreQueryParams sets whether to ignore query parameters when matching URLs.
 func (r *ExpectedInteraction) IgnoreQueryParams(ignore bool) *ExpectedInteraction {
 	r.ignoreQueryParams = ignore
 	return r
 }
 
-// extractBaseURL removes query parameters from a URL string
+// extractBaseURL removes query parameters from a URL string.
 func (r *ExpectedInteraction) extractBaseURL(urlStr string) string {
 	if parsedURL, err := url.Parse(urlStr); err == nil {
 		parsedURL.RawQuery = ""
@@ -51,7 +55,7 @@ func (r *ExpectedInteraction) extractBaseURL(urlStr string) string {
 	return urlStr
 }
 
-// matches checks if this interaction matches the given request
+// matches checks if this interaction matches the given request.
 func (r *ExpectedInteraction) matches(req *http.Request) bool {
 	if r.request.Method != "" && r.request.Method != req.Method {
 		return false
@@ -123,7 +127,11 @@ func (c *MockInteractionTransport) RoundTrip(req *http.Request) (*http.Response,
 		c.t.Fatalf("unknown matching algorithm: %v", c.opts.Algorithm)
 	}
 
-	require.NotNil(c.t, next, fmt.Sprintf("no matching expected interaction found for %s to %s", req.Method, req.URL.String()))
+	require.NotNil(
+		c.t,
+		next,
+		"no matching expected interaction found for %s to %s", req.Method, req.URL.String(),
+	)
 
 	// Validate the request matches the expectation
 	if next.request.Method != "" {
@@ -141,36 +149,48 @@ func (c *MockInteractionTransport) RoundTrip(req *http.Request) (*http.Response,
 		require.Equal(c.t, expectedURL, actualURL)
 	}
 
-	if next.response != nil {
-		mockRes := *next.response
-		var body io.ReadCloser
-		if mockRes.Body != nil {
-			var bodyBytes []byte
-			ct := mockRes.Header.Get("Content-Type")
-			switch {
-			case strings.HasPrefix(ct, "application/json"):
-				var innerErr error
-				if bodyBytes, innerErr = json.Marshal(mockRes.Body); innerErr != nil {
-					c.t.Fatalf("failed to parse response: %s", innerErr)
-				}
-				break
-			default:
-				if bodyString, ok := mockRes.Body.(string); ok {
-					bodyBytes = []byte(bodyString)
-				}
-			}
-			body = io.NopCloser(bytes.NewBuffer(bodyBytes))
-		}
-		return &http.Response{
-			StatusCode: mockRes.Status,
-			Header:     mockRes.Header,
-			Body:       body,
-		}, nil
+	if next.response == nil {
+		return nil, ErrNoResponseConfigured
 	}
-	return nil, nil
+
+	return c.buildResponse(*next.response), nil
 }
 
-// selectExact returns the first unused interaction
+// buildResponse turns a [TestResponse] into an [http.Response] carrying its serialised body.
+func (c *MockInteractionTransport) buildResponse(mockRes TestResponse) *http.Response {
+	var body io.ReadCloser
+	if mockRes.Body != nil {
+		body = io.NopCloser(bytes.NewBuffer(c.bodyBytes(mockRes)))
+	}
+
+	return &http.Response{
+		StatusCode: mockRes.Status,
+		Header:     mockRes.Header,
+		Body:       body,
+	}
+}
+
+// bodyBytes serialises the body of a [TestResponse] according to its content type.
+func (c *MockInteractionTransport) bodyBytes(mockRes TestResponse) []byte {
+	var bodyBytes []byte
+	ct := mockRes.Header.Get("Content-Type")
+	switch {
+	case strings.HasPrefix(ct, "application/json"):
+		var err error
+		bodyBytes, err = json.Marshal(mockRes.Body)
+		if err != nil {
+			c.t.Fatalf("failed to parse response: %s", err)
+		}
+	default:
+		if bodyString, ok := mockRes.Body.(string); ok {
+			bodyBytes = []byte(bodyString)
+		}
+	}
+
+	return bodyBytes
+}
+
+// selectExact returns the first unused interaction.
 func (c *MockInteractionTransport) selectExact() *ExpectedInteraction {
 	if len(c.expectedInteractions) == 0 {
 		return nil
@@ -180,7 +200,7 @@ func (c *MockInteractionTransport) selectExact() *ExpectedInteraction {
 	return i
 }
 
-// selectFirstMatch returns the first interaction that matches the request
+// selectFirstMatch returns the first interaction that matches the request.
 func (c *MockInteractionTransport) selectFirstMatch(req *http.Request) *ExpectedInteraction {
 	for _, interaction := range c.expectedInteractions {
 		if interaction.matches(req) {

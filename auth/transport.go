@@ -18,21 +18,15 @@ type BasicAuthTransport struct {
 	password string
 }
 
-func (t *BasicAuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	reqCopy := req.Clone(req.Context())
-
-	auth := t.username + ":" + t.password
-	encoded := base64.StdEncoding.EncodeToString([]byte(auth))
-	reqCopy.Header.Set("Authorization", "Basic "+encoded)
-
-	return t.base.RoundTrip(reqCopy)
-}
-
 func DefaultBasicAuthTransportOptions() *BasicAuthTransportOptions {
 	return &BasicAuthTransportOptions{}
 }
 
-func NewBasicAuthTransport(rt http.RoundTripper, username, password string, opts *BasicAuthTransportOptions) *BasicAuthTransport {
+func NewBasicAuthTransport(
+	rt http.RoundTripper,
+	username, password string,
+	opts *BasicAuthTransportOptions,
+) *BasicAuthTransport {
 	if rt == nil {
 		rt = http.DefaultTransport
 	}
@@ -47,4 +41,14 @@ func NewBasicAuthTransport(rt http.RoundTripper, username, password string, opts
 		username: username,
 		password: password,
 	}
+}
+
+func (t *BasicAuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	reqCopy := req.Clone(req.Context())
+
+	auth := t.username + ":" + t.password
+	encoded := base64.StdEncoding.EncodeToString([]byte(auth))
+	reqCopy.Header.Set("Authorization", "Basic "+encoded)
+
+	return t.base.RoundTrip(reqCopy)
 }

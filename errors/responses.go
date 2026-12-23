@@ -6,21 +6,21 @@ import (
 	"github.com/go-chi/render"
 )
 
-// Base error response structure
+// ErrorResponse is the base error response structure.
 type ErrorResponse struct {
 	HTTPStatusCode int    `json:"-"`
 	StatusText     string `json:"status"`
 	Message        string `json:"message"`
 }
 
-func (e *ErrorResponse) Render(w http.ResponseWriter, r *http.Request) error {
+func (e *ErrorResponse) Render(_ http.ResponseWriter, r *http.Request) error {
 	render.Status(r, e.HTTPStatusCode)
 	return nil
 }
 
 // Common HTTP error responses
 
-// BadRequestResponse represents a 400 Bad Request error
+// BadRequestResponse represents a 400 Bad Request error.
 type BadRequestResponse struct {
 	ErrorResponse
 }
@@ -38,7 +38,7 @@ func NewBadRequestResponse(message string) *BadRequestResponse {
 	}
 }
 
-// UnauthorizedResponse represents a 401 Unauthorized error
+// UnauthorizedResponse represents a 401 Unauthorized error.
 type UnauthorizedResponse struct {
 	ErrorResponse
 }
@@ -56,7 +56,7 @@ func NewUnauthorizedResponse(message string) *UnauthorizedResponse {
 	}
 }
 
-// ForbiddenResponse represents a 403 Forbidden error
+// ForbiddenResponse represents a 403 Forbidden error.
 type ForbiddenResponse struct {
 	ErrorResponse
 }
@@ -74,7 +74,7 @@ func NewForbiddenResponse(message string) *ForbiddenResponse {
 	}
 }
 
-// RequestTimeoutResponse represents a 408 Request Timeout error
+// RequestTimeoutResponse represents a 408 Request Timeout error.
 type RequestTimeoutResponse struct {
 	ErrorResponse
 }
@@ -92,7 +92,7 @@ func NewRequestTimeoutResponse(message string) *RequestTimeoutResponse {
 	}
 }
 
-// PreconditionRequiredResponse represents a 428 Precondition Required error
+// PreconditionRequiredResponse represents a 428 Precondition Required error.
 type PreconditionRequiredResponse struct {
 	ErrorResponse
 }
@@ -110,7 +110,7 @@ func NewPreconditionRequiredResponse(message string) *PreconditionRequiredRespon
 	}
 }
 
-// InternalServerErrorResponse represents a 500 Internal Server Error
+// InternalServerErrorResponse represents a 500 Internal Server Error.
 type InternalServerErrorResponse struct {
 	ErrorResponse
 }

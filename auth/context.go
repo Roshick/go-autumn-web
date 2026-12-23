@@ -3,8 +3,9 @@ package auth
 import (
 	"context"
 
-	"github.com/Roshick/go-autumn-web/contextutils"
 	"github.com/lestrrat-go/jwx/v4/jwt"
+
+	"github.com/Roshick/go-autumn-web/contextutils"
 )
 
 func JWTFromContext(ctx context.Context) jwt.Token {

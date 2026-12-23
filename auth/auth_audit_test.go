@@ -8,15 +8,17 @@ package auth_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	auth "github.com/Roshick/go-autumn-web/auth"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 	auloggingapi "github.com/StephanHCB/go-autumn-logging/api"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	auth "github.com/Roshick/go-autumn-web/auth"
 )
 
 // ---- capturing fake logger -------------------------------------------------
@@ -33,19 +35,17 @@ type fakeLeveled struct {
 	fields  map[string]string
 }
 
-func (l fakeLeveled) WithErr(err error) auloggingapi.LeveledLoggingImplementation { return l }
+func (l fakeLeveled) WithErr(_ error) auloggingapi.LeveledLoggingImplementation { return l }
 func (l fakeLeveled) With(key string, value string) auloggingapi.LeveledLoggingImplementation {
 	m := make(map[string]string, len(l.fields)+1)
-	for k, v := range l.fields {
-		m[k] = v
-	}
+	maps.Copy(m, l.fields)
 	m[key] = value
 	return fakeLeveled{entries: l.entries, level: l.level, fields: m}
 }
-func (l fakeLeveled) Print(v ...interface{}) {
+func (l fakeLeveled) Print(v ...any) {
 	*l.entries = append(*l.entries, logEntry{level: l.level, fields: l.fields, msg: fmt.Sprint(v...)})
 }
-func (l fakeLeveled) Printf(format string, v ...interface{}) {
+func (l fakeLeveled) Printf(format string, v ...any) {
 	*l.entries = append(*l.entries, logEntry{level: l.level, fields: l.fields, msg: fmt.Sprintf(format, v...)})
 }
 
@@ -79,30 +79,42 @@ type fakeLogging struct {
 	entries *[]logEntry
 }
 
-func (f fakeLogging) Ctx(ctx context.Context) auloggingapi.ContextAwareLoggingImplementation {
-	return fakeAware{entries: f.entries}
+func (f fakeLogging) Ctx(_ context.Context) auloggingapi.ContextAwareLoggingImplementation {
+	return fakeAware(f)
 }
 func (f fakeLogging) NoCtx() auloggingapi.ContextAwareLoggingImplementation {
-	return fakeAware{entries: f.entries}
+	return fakeAware(f)
 }
 
 func useFakeLogger(t *testing.T) *[]logEntry {
 	t.Helper()
 	entries := new([]logEntry)
 	original := aulogging.Logger
+	//nolint:reassign // swapping the package logger is the documented way to capture log output
 	aulogging.Logger = &fakeLogging{entries: entries}
-	t.Cleanup(func() { aulogging.Logger = original })
+	t.Cleanup(restoreLogger(original))
 	return entries
+}
+
+// restoreLogger returns a cleanup function that puts the given logger back as
+// the package-level logging implementation.
+func restoreLogger(logger auloggingapi.LoggingImplementation) func() {
+	return func() {
+		//nolint:reassign // the previous logger has to be restored after the test finished
+		aulogging.Logger = logger
+	}
 }
 
 // ---- tests -----------------------------------------------------------------
 
+//
+//nolint:paralleltest // must stay sequential: it swaps the global aulogging.Logger while parallel tests in this package log foreign entries into it
 func TestAuthorizationMiddleware_LogsFailureOnRejectedRequest(t *testing.T) {
 	entries := useFakeLogger(t)
 
 	handlerCalled := false
 	mw := auth.NewAuthorizationMiddleware(nil)(http.HandlerFunc(
-		func(w http.ResponseWriter, req *http.Request) { handlerCalled = true },
+		func(_ http.ResponseWriter, _ *http.Request) { handlerCalled = true },
 	))
 
 	req := httptest.NewRequest(http.MethodGet, "/secret", nil)
@@ -121,27 +133,31 @@ func TestAuthorizationMiddleware_LogsFailureOnRejectedRequest(t *testing.T) {
 	assert.Equal(t, "probe-agent", (*entries)[0].fields["user-agent"])
 }
 
+//
+//nolint:paralleltest // must stay sequential: it swaps the global aulogging.Logger while parallel tests in this package log foreign entries into it
 func TestAuthorizationMiddleware_NoLogOnSuccessfulRequest(t *testing.T) {
 	entries := useFakeLogger(t)
 
 	mw := auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
-		AuthorizationFns: []auth.AuthorizationFn{func(req *http.Request) bool { return true }},
-	})(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {}))
+		AuthorizationFns: []auth.AuthorizationFn{func(_ *http.Request) bool { return true }},
+	})(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
 
 	mw.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
 
 	assert.Empty(t, *entries, "successful requests must not produce audit log entries")
 }
 
+//
+//nolint:paralleltest // must stay sequential: it swaps the global aulogging.Logger while parallel tests in this package log foreign entries into it
 func TestAuthorizationMiddleware_LogsOncePerRejectedRequest(t *testing.T) {
 	entries := useFakeLogger(t)
 
 	mw := auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
 		AuthorizationFns: []auth.AuthorizationFn{
-			func(req *http.Request) bool { return false },
-			func(req *http.Request) bool { return false },
+			func(_ *http.Request) bool { return false },
+			func(_ *http.Request) bool { return false },
 		},
-	})(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {}))
+	})(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
 
 	mw.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/a", nil))
 	mw.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/b", nil))

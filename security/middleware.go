@@ -18,13 +18,99 @@ type CORSMiddlewareOptions struct {
 	AdditionalExposeHeaders []string
 }
 
+// defaultCORSMaxAge seconds is the preflight cache duration: one hour.
+const defaultCORSMaxAge = 3600
+
 func DefaultCORSMiddlewareOptions() *CORSMiddlewareOptions {
 	return &CORSMiddlewareOptions{
 		AllowOrigin:             "*",
 		AllowCredentials:        false, // SECURITY FIX: Cannot be true with wildcard origin
-		MaxAge:                  3600,  // Cache preflight for 1 hour
+		MaxAge:                  defaultCORSMaxAge,
 		AdditionalAllowHeaders:  []string{},
 		AdditionalExposeHeaders: []string{},
+	}
+}
+
+// allowedPreflightHeaders builds the normalized, lower-cased set of headers a
+// preflight may request.
+func allowedPreflightHeaders(opts *CORSMiddlewareOptions) map[string]struct{} {
+	allowed := map[string]struct{}{
+		strings.ToLower(header.Accept):      {},
+		strings.ToLower(header.ContentType): {},
+	}
+	for _, h := range opts.AdditionalAllowHeaders {
+		allowed[strings.ToLower(strings.TrimSpace(h))] = struct{}{}
+	}
+	return allowed
+}
+
+// writeCORSHeaders sets the shared CORS response headers.
+func writeCORSHeaders(w http.ResponseWriter, opts *CORSMiddlewareOptions) {
+	// Responses differ per Origin whenever the allowed origin is not
+	// a constant wildcard, so caches must key on it.
+	if opts.AllowOrigin != "*" {
+		w.Header().Add(header.Vary, "Origin")
+	}
+
+	w.Header().Set(header.AccessControlAllowOrigin, opts.AllowOrigin)
+
+	w.Header().Set(header.AccessControlAllowMethods, strings.Join([]string{
+		http.MethodGet,
+		http.MethodHead,
+		http.MethodPost,
+		http.MethodPut,
+		http.MethodPatch,
+		http.MethodDelete,
+	}, ", "))
+
+	w.Header().Set(header.AccessControlAllowHeaders, strings.Join(append([]string{
+		header.Accept,
+		header.ContentType,
+	}, opts.AdditionalAllowHeaders...), ", "))
+
+	if opts.AllowCredentials && opts.AllowOrigin != "*" {
+		w.Header().Set(header.AccessControlAllowCredentials, "true")
+	}
+
+	w.Header().Set(header.AccessControlExposeHeaders, strings.Join(append([]string{
+		header.CacheControl,
+		header.ContentSecurityPolicy,
+		header.ContentType,
+		header.Location,
+	}, opts.AdditionalExposeHeaders...), ", "))
+}
+
+// isPreflight reports whether the request is a real CORS preflight, i.e. an
+// OPTIONS request carrying the Access-Control-Request-Method header. Plain
+// OPTIONS requests (e.g. RPC-style probes) are not preflights.
+func isPreflight(req *http.Request) bool {
+	return req.Method == http.MethodOptions && req.Header.Get(header.AccessControlRequestMethod) != ""
+}
+
+// disallowedPreflightHeader returns the first header named in the
+// Access-Control-Request-Headers field that is not on the allow list, or an
+// empty string when every requested header is allowed. Browsers enforce this
+// anyway, but rejecting early gives a clear signal and avoids advertising a
+// preflight cache entry for a request that can never succeed.
+func disallowedPreflightHeader(req *http.Request, allowed map[string]struct{}) string {
+	requested := req.Header.Get(header.AccessControlRequestHeaders)
+	for h := range strings.SplitSeq(requested, ",") {
+		h = strings.ToLower(strings.TrimSpace(h))
+		if h == "" {
+			continue
+		}
+		if _, ok := allowed[h]; !ok {
+			return h
+		}
+	}
+	return ""
+}
+
+// writePreflightCacheControl advertises how long the preflight may be cached.
+func writePreflightCacheControl(w http.ResponseWriter, opts *CORSMiddlewareOptions) {
+	// Preflight cache control only applies to real preflights.
+	if opts.MaxAge > 0 {
+		w.Header().Set(header.AccessControlMaxAge, strconv.Itoa(opts.MaxAge))
 	}
 }
 
@@ -37,75 +123,23 @@ func NewCORSMiddleware(opts *CORSMiddlewareOptions) func(next http.Handler) http
 		opts.AllowCredentials = false
 	}
 
-	// Normalized, lower-cased set of headers a preflight may request.
-	allowedRequestHeaders := map[string]struct{}{
-		strings.ToLower(header.Accept):      {},
-		strings.ToLower(header.ContentType): {},
-	}
-	for _, h := range opts.AdditionalAllowHeaders {
-		allowedRequestHeaders[strings.ToLower(strings.TrimSpace(h))] = struct{}{}
-	}
+	allowedRequestHeaders := allowedPreflightHeaders(opts)
 
 	return func(next http.Handler) http.Handler {
 		fn := func(w http.ResponseWriter, req *http.Request) {
-			// Responses differ per Origin whenever the allowed origin is not
-			// a constant wildcard, so caches must key on it.
-			if opts.AllowOrigin != "*" {
-				w.Header().Add(header.Vary, "Origin")
-			}
+			writeCORSHeaders(w, opts)
 
-			w.Header().Set(header.AccessControlAllowOrigin, opts.AllowOrigin)
-
-			w.Header().Set(header.AccessControlAllowMethods, strings.Join([]string{
-				http.MethodGet,
-				http.MethodHead,
-				http.MethodPost,
-				http.MethodPut,
-				http.MethodPatch,
-				http.MethodDelete,
-			}, ", "))
-
-			w.Header().Set(header.AccessControlAllowHeaders, strings.Join(append([]string{
-				header.Accept,
-				header.ContentType,
-			}, opts.AdditionalAllowHeaders...), ", "))
-
-			if opts.AllowCredentials && opts.AllowOrigin != "*" {
-				w.Header().Set(header.AccessControlAllowCredentials, "true")
-			}
-
-			w.Header().Set(header.AccessControlExposeHeaders, strings.Join(append([]string{
-				header.CacheControl,
-				header.ContentSecurityPolicy,
-				header.ContentType,
-				header.Location,
-			}, opts.AdditionalExposeHeaders...), ", "))
-
-			// Only intercept real CORS preflights: an OPTIONS request that
-			// carries the Access-Control-Request-Method header. Plain OPTIONS
-			// requests (e.g. RPC-style probes) fall through to the handler.
-			if req.Method == http.MethodOptions && req.Header.Get(header.AccessControlRequestMethod) != "" {
-				// Validate every requested header against the allow list.
-				// Browsers enforce this anyway, but rejecting early gives a
-				// clear signal and avoids advertising a preflight cache entry
-				// for a request that can never succeed.
-				if requested := req.Header.Get(header.AccessControlRequestHeaders); requested != "" {
-					for _, h := range strings.Split(requested, ",") {
-						h = strings.ToLower(strings.TrimSpace(h))
-						if h == "" {
-							continue
-						}
-						if _, ok := allowedRequestHeaders[h]; !ok {
-							http.Error(w, "requested header not allowed by CORS policy: "+strings.TrimSpace(h), http.StatusForbidden)
-							return
-						}
-					}
+			if isPreflight(req) {
+				if offender := disallowedPreflightHeader(req, allowedRequestHeaders); offender != "" {
+					http.Error(
+						w,
+						"requested header not allowed by CORS policy: "+offender,
+						http.StatusForbidden,
+					)
+					return
 				}
 
-				// Preflight cache control only applies to real preflights.
-				if opts.MaxAge > 0 {
-					w.Header().Set(header.AccessControlMaxAge, strconv.Itoa(opts.MaxAge))
-				}
+				writePreflightCacheControl(w, opts)
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}

@@ -10,17 +10,28 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"slices"
 	"testing"
 
-	webresiliency "github.com/Roshick/go-autumn-web/resiliency"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 	auloggingapi "github.com/StephanHCB/go-autumn-logging/api"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	webresiliency "github.com/Roshick/go-autumn-web/resiliency"
 )
+
+// restoreLogger returns a cleanup function that puts the given logger back as
+// the package-level logging implementation.
+func restoreLogger(logger auloggingapi.LoggingImplementation) func() {
+	return func() {
+		//nolint:reassign // the previous logger has to be restored after the test finished
+		aulogging.Logger = logger
+	}
+}
 
 const panicMessage = "unique_violation on table invoices for tenant acme"
 
@@ -36,19 +47,17 @@ type fakeLeveled struct {
 	fields  map[string]string
 }
 
-func (l fakeLeveled) WithErr(err error) auloggingapi.LeveledLoggingImplementation { return l }
+func (l fakeLeveled) WithErr(_ error) auloggingapi.LeveledLoggingImplementation { return l }
 func (l fakeLeveled) With(key string, value string) auloggingapi.LeveledLoggingImplementation {
 	m := make(map[string]string, len(l.fields)+1)
-	for k, v := range l.fields {
-		m[k] = v
-	}
+	maps.Copy(m, l.fields)
 	m[key] = value
 	return fakeLeveled{entries: l.entries, level: l.level, fields: m}
 }
-func (l fakeLeveled) Print(v ...interface{}) {
+func (l fakeLeveled) Print(v ...any) {
 	*l.entries = append(*l.entries, logEntry{level: l.level, fields: l.fields, msg: fmt.Sprint(v...)})
 }
-func (l fakeLeveled) Printf(format string, v ...interface{}) {
+func (l fakeLeveled) Printf(format string, v ...any) {
 	*l.entries = append(*l.entries, logEntry{level: l.level, fields: l.fields, msg: fmt.Sprintf(format, v...)})
 }
 
@@ -78,23 +87,26 @@ func (f fakeAware) Panic() auloggingapi.LeveledLoggingImplementation {
 
 type fakeLogging struct{ entries *[]logEntry }
 
-func (f fakeLogging) Ctx(ctx context.Context) auloggingapi.ContextAwareLoggingImplementation {
-	return fakeAware{entries: f.entries}
+func (f fakeLogging) Ctx(_ context.Context) auloggingapi.ContextAwareLoggingImplementation {
+	return fakeAware(f)
 }
 func (f fakeLogging) NoCtx() auloggingapi.ContextAwareLoggingImplementation {
-	return fakeAware{entries: f.entries}
+	return fakeAware(f)
 }
 
 // TestPanicRecoveryMiddleware_LogsPanicValue: handler panics with a
 // distinctive error value; the captured log entry must contain both the stack
 // trace and the panic value.
+//
+//nolint:paralleltest // must stay sequential: it swaps the global aulogging.Logger and the parallel subtests of TestNewPanicRecoveryMiddleware panic into whatever logger is installed
 func TestPanicRecoveryMiddleware_LogsPanicValue(t *testing.T) {
 	entries := new([]logEntry)
 	original := aulogging.Logger
+	//nolint:reassign // swapping the package logger is the documented way to capture log output
 	aulogging.Logger = &fakeLogging{entries: entries}
-	t.Cleanup(func() { aulogging.Logger = original })
+	t.Cleanup(restoreLogger(original))
 
-	explodingHandler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	explodingHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 		panic(errors.New(panicMessage))
 	})
 
@@ -102,9 +114,14 @@ func TestPanicRecoveryMiddleware_LogsPanicValue(t *testing.T) {
 	rec := httptest.NewRecorder()
 	mw.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/invoices", nil))
 
-	require.Len(t, *entries, 1, "exactly one error log entry expected")
+	// only consider entries this middleware produced for our distinctive panic value
+	mine := slices.DeleteFunc(*entries, func(e logEntry) bool {
+		return e.fields["panic-value"] != panicMessage
+	})
 
-	captured := (*entries)[0]
+	require.Len(t, mine, 1, "exactly one error log entry expected")
+
+	captured := mine[0]
 	assert.Equal(t, "error", captured.level)
 
 	// stack trace IS present...
@@ -117,6 +134,4 @@ func TestPanicRecoveryMiddleware_LogsPanicValue(t *testing.T) {
 	assert.Equal(t, panicMessage, captured.fields["panic-value"])
 
 	assert.Equal(t, "recovered from panic", captured.msg)
-	assert.True(t, strings.Contains(all, panicMessage),
-		"panic value %q should appear in the log entry", panicMessage)
 }

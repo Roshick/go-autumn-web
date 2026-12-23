@@ -11,15 +11,17 @@ import (
 	"strings"
 	"testing"
 
-	webtracing "github.com/Roshick/go-autumn-web/tracing"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	webtracing "github.com/Roshick/go-autumn-web/tracing"
 )
 
 // TestRequestIDHeaderMiddleware_LogInjectionRejected verifies that a
 // client-supplied "request ID" containing newlines and fake log lines is
 // rejected and replaced by a generated ID.
 func TestRequestIDHeaderMiddleware_LogInjectionRejected(t *testing.T) {
+	t.Parallel()
 	evilID := "abc\n2026-12-17 ERROR injected: admin logged in from 0.0.0.0"
 
 	var seenID *string
@@ -52,6 +54,7 @@ func TestRequestIDHeaderMiddleware_LogInjectionRejected(t *testing.T) {
 // oversized (1 MiB) client-supplied request ID is rejected and replaced by a
 // generated ID.
 func TestRequestIDHeaderMiddleware_UnboundedLengthRejected(t *testing.T) {
+	t.Parallel()
 	bigID := strings.Repeat("A", 1<<20) // 1 MiB
 
 	var seenLen int
@@ -77,6 +80,7 @@ func TestRequestIDHeaderMiddleware_UnboundedLengthRejected(t *testing.T) {
 // TestRequestIDHeaderMiddleware_ValidIDAccepted verifies that a normal,
 // client-supplied ID still passes through unchanged (no regression).
 func TestRequestIDHeaderMiddleware_ValidIDAccepted(t *testing.T) {
+	t.Parallel()
 	goodID := "6f1a2b3c-4d5e-6f7a-8b9c-0d1e2f3a4b5c"
 
 	var seenID *string

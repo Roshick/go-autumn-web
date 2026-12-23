@@ -1,3 +1,4 @@
+//nolint:testpackage // the tests exercise unexported internals of the metrics package
 package metrics
 
 import (
@@ -11,22 +12,26 @@ import (
 )
 
 func TestDefaultRequestMetricsMiddlewareOptions(t *testing.T) {
+	t.Parallel()
 	opts := DefaultRequestMetricsMiddlewareOptions()
 	require.NotNil(t, opts)
 }
 
 func TestNewRequestMetricsMiddleware(t *testing.T) {
+	t.Parallel()
 	t.Run("with nil options", func(t *testing.T) {
+		t.Parallel()
 		middleware := NewRequestMetricsMiddleware(nil)
 		assert.NotNil(t, middleware)
 	})
 
 	t.Run("middleware execution", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultRequestMetricsMiddlewareOptions()
 		middleware := NewRequestMetricsMiddleware(opts)
 
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			handlerCalled = true
 			w.WriteHeader(http.StatusOK)
 		})
@@ -46,6 +51,7 @@ func TestNewRequestMetricsMiddleware(t *testing.T) {
 	})
 
 	t.Run("middleware with different status codes", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultRequestMetricsMiddlewareOptions()
 		middleware := NewRequestMetricsMiddleware(opts)
 
@@ -53,8 +59,9 @@ func TestNewRequestMetricsMiddleware(t *testing.T) {
 
 		for _, statusCode := range testCases {
 			t.Run(http.StatusText(statusCode), func(t *testing.T) {
+				t.Parallel()
 				handlerCalled := false
-				testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				testHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 					handlerCalled = true
 					w.WriteHeader(statusCode)
 				})
@@ -75,6 +82,7 @@ func TestNewRequestMetricsMiddleware(t *testing.T) {
 	})
 
 	t.Run("middleware with different HTTP methods", func(t *testing.T) {
+		t.Parallel()
 		opts := DefaultRequestMetricsMiddlewareOptions()
 		middleware := NewRequestMetricsMiddleware(opts)
 
@@ -82,8 +90,9 @@ func TestNewRequestMetricsMiddleware(t *testing.T) {
 
 		for _, method := range methods {
 			t.Run(method, func(t *testing.T) {
+				t.Parallel()
 				handlerCalled := false
-				testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				testHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 					handlerCalled = true
 					w.WriteHeader(http.StatusOK)
 				})

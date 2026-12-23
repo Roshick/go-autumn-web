@@ -12,16 +12,18 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	sloglogging "github.com/Roshick/go-autumn-slog"
-	weblogging "github.com/Roshick/go-autumn-web/logging"
 	aulogging "github.com/StephanHCB/go-autumn-logging"
 	auloggingapi "github.com/StephanHCB/go-autumn-logging/api"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	weblogging "github.com/Roshick/go-autumn-web/logging"
 )
 
 // ---- capturing fake logger -------------------------------------------------
@@ -38,19 +40,17 @@ type fakeLeveled struct {
 	fields  map[string]string
 }
 
-func (l fakeLeveled) WithErr(err error) auloggingapi.LeveledLoggingImplementation { return l }
+func (l fakeLeveled) WithErr(_ error) auloggingapi.LeveledLoggingImplementation { return l }
 func (l fakeLeveled) With(key string, value string) auloggingapi.LeveledLoggingImplementation {
 	m := make(map[string]string, len(l.fields)+1)
-	for k, v := range l.fields {
-		m[k] = v
-	}
+	maps.Copy(m, l.fields)
 	m[key] = value
 	return fakeLeveled{entries: l.entries, level: l.level, fields: m}
 }
-func (l fakeLeveled) Print(v ...interface{}) {
+func (l fakeLeveled) Print(v ...any) {
 	*l.entries = append(*l.entries, logEntry{level: l.level, fields: l.fields, msg: fmt.Sprint(v...)})
 }
-func (l fakeLeveled) Printf(format string, v ...interface{}) {
+func (l fakeLeveled) Printf(format string, v ...any) {
 	*l.entries = append(*l.entries, logEntry{level: l.level, fields: l.fields, msg: fmt.Sprintf(format, v...)})
 }
 
@@ -84,11 +84,11 @@ type fakeLogging struct {
 	entries *[]logEntry
 }
 
-func (f fakeLogging) Ctx(ctx context.Context) auloggingapi.ContextAwareLoggingImplementation {
-	return fakeAware{entries: f.entries}
+func (f fakeLogging) Ctx(_ context.Context) auloggingapi.ContextAwareLoggingImplementation {
+	return fakeAware(f)
 }
 func (f fakeLogging) NoCtx() auloggingapi.ContextAwareLoggingImplementation {
-	return fakeAware{entries: f.entries}
+	return fakeAware(f)
 }
 
 // useFakeLogger swaps in a capturing logger and returns the captured entries.
@@ -96,9 +96,19 @@ func useFakeLogger(t *testing.T) *[]logEntry {
 	t.Helper()
 	entries := new([]logEntry)
 	original := aulogging.Logger
+	//nolint:reassign // swapping the package logger is the documented way to capture log output
 	aulogging.Logger = &fakeLogging{entries: entries}
-	t.Cleanup(func() { aulogging.Logger = original })
+	t.Cleanup(restoreLogger(original))
 	return entries
+}
+
+// restoreLogger returns a cleanup function that puts the given logger back as
+// the package-level logging implementation.
+func restoreLogger(logger auloggingapi.LoggingImplementation) func() {
+	return func() {
+		//nolint:reassign // the previous logger has to be restored after the test finished
+		aulogging.Logger = logger
+	}
 }
 
 func requestWithSlogLogger(path string) *http.Request {
@@ -115,10 +125,12 @@ func requestWithSlogLogger(path string) *http.Request {
 // WarningStatusCodeThreshold=0, so even a 200 response was logged at WARN
 // level. Per-field defaulting now makes the zero value behave like the
 // defaults (threshold 500).
+//
+//nolint:paralleltest // must stay sequential: it swaps the global aulogging.Logger while parallel tests in this package log foreign entries into it
 func TestRequestLoggerMiddleware_ZeroValueOptsBehavesLikeDefaults(t *testing.T) {
 	entries := useFakeLogger(t)
 
-	okHandler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
 
@@ -135,10 +147,12 @@ func TestRequestLoggerMiddleware_ZeroValueOptsBehavesLikeDefaults(t *testing.T) 
 
 // TestRequestLoggerMiddleware_DefaultOptsLogsInfo is the control: the default
 // options struct applies the 500 threshold, so 200 responses log at INFO.
+//
+//nolint:paralleltest // must stay sequential: it swaps the global aulogging.Logger while parallel tests in this package log foreign entries into it
 func TestRequestLoggerMiddleware_DefaultOptsLogsInfo(t *testing.T) {
 	entries := useFakeLogger(t)
 
-	okHandler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
 

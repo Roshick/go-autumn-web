@@ -2,6 +2,7 @@ package contextutils
 
 import (
 	"context"
+	"fmt"
 )
 
 type contextKey[B any] struct{}
@@ -12,12 +13,19 @@ func WithValue[B any](ctx context.Context, value B) context.Context {
 
 func GetValue[B any](ctx context.Context) *B {
 	if value := ctx.Value(contextKey[B]{}); value != nil {
-		typedValue := value.(B)
+		typedValue, ok := value.(B)
+		if !ok {
+			return nil
+		}
 		return &typedValue
 	}
 	return nil
 }
 
 func MustGetValue[B any](ctx context.Context) B {
-	return ctx.Value(contextKey[B]{}).(B)
+	value, ok := ctx.Value(contextKey[B]{}).(B)
+	if !ok {
+		panic(fmt.Sprintf("contextutils: value of type %T is not stored in the context", value))
+	}
+	return value
 }

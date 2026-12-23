@@ -1,3 +1,4 @@
+//nolint:testpackage // the tests exercise unexported internals of the tracing package
 package tracing
 
 import (
@@ -10,7 +11,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// MockRoundTripper is a test double for http.RoundTripper
+// contextKey is an unexported type used as the key of test context values.
+type contextKey string
+
+// testContextKey is the key under which these tests store a value.
+const testContextKey contextKey = "test-key"
+
+// MockRoundTripper is a test double for [http.RoundTripper].
 type MockRoundTripper struct {
 	capturedRequest  *http.Request
 	responseToReturn *http.Response
@@ -27,13 +34,14 @@ func (m *MockRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) 
 	}
 	// Default response
 	return &http.Response{
-		StatusCode: 200,
+		StatusCode: http.StatusOK,
 		Body:       http.NoBody,
 		Header:     make(http.Header),
 	}, nil
 }
 
 func TestDefaultRequestIDHeaderTransportOptions(t *testing.T) {
+	t.Parallel()
 	opts := DefaultRequestIDHeaderTransportOptions()
 
 	require.NotNil(t, opts)
@@ -41,7 +49,9 @@ func TestDefaultRequestIDHeaderTransportOptions(t *testing.T) {
 }
 
 func TestNewRequestIDHeaderTransport(t *testing.T) {
+	t.Parallel()
 	t.Run("with custom round tripper and options", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		opts := &RequestIDHeaderTransportOptions{
 			HeaderName: "X-Custom-Request-ID",
@@ -56,6 +66,7 @@ func TestNewRequestIDHeaderTransport(t *testing.T) {
 	})
 
 	t.Run("with nil round tripper uses default", func(t *testing.T) {
+		t.Parallel()
 		transport := NewRequestIDHeaderTransport(nil, nil)
 
 		require.NotNil(t, transport)
@@ -64,6 +75,7 @@ func TestNewRequestIDHeaderTransport(t *testing.T) {
 	})
 
 	t.Run("with nil options uses default", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 
 		transport := NewRequestIDHeaderTransport(mockRT, nil)
@@ -75,10 +87,12 @@ func TestNewRequestIDHeaderTransport(t *testing.T) {
 }
 
 func TestRequestIDHeaderTransport_RoundTrip(t *testing.T) {
+	t.Parallel()
 	t.Run("adds request ID header when present in context", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{
 			responseToReturn: &http.Response{
-				StatusCode: 200,
+				StatusCode: http.StatusOK,
 				Body:       http.NoBody,
 				Header:     make(http.Header),
 			},
@@ -106,6 +120,7 @@ func TestRequestIDHeaderTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("does not add header when request ID not in context", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		transport := NewRequestIDHeaderTransport(mockRT, nil)
 
@@ -121,6 +136,7 @@ func TestRequestIDHeaderTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("does not add header when request ID is empty", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		transport := NewRequestIDHeaderTransport(mockRT, nil)
 
@@ -139,6 +155,7 @@ func TestRequestIDHeaderTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("uses custom header name", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		opts := &RequestIDHeaderTransportOptions{
 			HeaderName: "X-Trace-ID",
@@ -155,11 +172,12 @@ func TestRequestIDHeaderTransport_RoundTrip(t *testing.T) {
 		require.NotNil(t, mockRT.capturedRequest)
 
 		// Should use custom header name
-		assert.Equal(t, "custom-trace-id", mockRT.capturedRequest.Header.Get("X-Trace-ID"))
+		assert.Equal(t, "custom-trace-id", mockRT.capturedRequest.Header.Get("X-Trace-Id"))
 		assert.Empty(t, mockRT.capturedRequest.Header.Get("X-Request-ID")) // Default header should not be set
 	})
 
 	t.Run("preserves existing headers", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		transport := NewRequestIDHeaderTransport(mockRT, nil)
 
@@ -183,6 +201,7 @@ func TestRequestIDHeaderTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("overwrites existing request ID header", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		opts := &RequestIDHeaderTransportOptions{
 			HeaderName: "X-Request-ID",
@@ -204,6 +223,7 @@ func TestRequestIDHeaderTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("propagates errors from underlying transport", func(t *testing.T) {
+		t.Parallel()
 		expectedErr := assert.AnError
 		mockRT := &MockRoundTripper{
 			errorToReturn: expectedErr,
@@ -216,7 +236,7 @@ func TestRequestIDHeaderTransport_RoundTrip(t *testing.T) {
 
 		resp, err := transport.RoundTrip(req)
 
-		assert.Error(t, err)
+		require.Error(t, err)
 		assert.Equal(t, expectedErr, err)
 		assert.Nil(t, resp)
 
@@ -226,10 +246,11 @@ func TestRequestIDHeaderTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("preserves request context", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		transport := NewRequestIDHeaderTransport(mockRT, nil)
 
-		ctx := context.WithValue(context.Background(), "test-key", "test-value")
+		ctx := context.WithValue(context.Background(), testContextKey, "test-value")
 		ctx = ContextWithRequestID(ctx, "context-test-id")
 		req := httptest.NewRequest(http.MethodGet, "https://api.localhost/data", nil)
 		req = req.WithContext(ctx)
@@ -241,7 +262,7 @@ func TestRequestIDHeaderTransport_RoundTrip(t *testing.T) {
 
 		// Context should be preserved
 		assert.Equal(t, ctx, mockRT.capturedRequest.Context())
-		assert.Equal(t, "test-value", mockRT.capturedRequest.Context().Value("test-key"))
+		assert.Equal(t, "test-value", mockRT.capturedRequest.Context().Value(testContextKey))
 
 		// Request ID should still be extractable from context
 		requestID := RequestIDFromContext(mockRT.capturedRequest.Context())
@@ -251,6 +272,7 @@ func TestRequestIDHeaderTransport_RoundTrip(t *testing.T) {
 }
 
 func TestRequestIDHeaderTransport_ImplementsRoundTripper(t *testing.T) {
+	t.Parallel()
 	transport := NewRequestIDHeaderTransport(nil, nil)
 
 	// Verify it implements http.RoundTripper interface

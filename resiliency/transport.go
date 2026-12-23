@@ -7,6 +7,16 @@ import (
 	"github.com/sony/gobreaker/v2"
 )
 
+const (
+	defaultCircuitBreakerName        = "default"
+	defaultCircuitBreakerMaxRequests = 5
+	defaultCircuitBreakerInterval    = 60 * time.Second
+	defaultCircuitBreakerTimeout     = 60 * time.Second
+	defaultCircuitBreakerMinRequests = 5
+)
+
+const defaultCircuitBreakerFailureRatio = 0.6
+
 type CircuitBreakerTransportOptions struct {
 	gobreaker.Settings
 }
@@ -18,22 +28,17 @@ type CircuitBreakerTransport struct {
 	cb   *gobreaker.CircuitBreaker[*http.Response]
 }
 
-func (t *CircuitBreakerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return t.cb.Execute(func() (*http.Response, error) {
-		return t.base.RoundTrip(req)
-	})
-}
-
 func DefaultCircuitBreakerTransportOptions() *CircuitBreakerTransportOptions {
 	return &CircuitBreakerTransportOptions{
 		Settings: gobreaker.Settings{
-			Name:        "default",
-			MaxRequests: 5,
-			Interval:    60 * time.Second,
-			Timeout:     60 * time.Second,
+			Name:        defaultCircuitBreakerName,
+			MaxRequests: defaultCircuitBreakerMaxRequests,
+			Interval:    defaultCircuitBreakerInterval,
+			Timeout:     defaultCircuitBreakerTimeout,
 			ReadyToTrip: func(counts gobreaker.Counts) bool {
 				failureRatio := float64(counts.TotalFailures) / float64(counts.Requests)
-				return counts.Requests >= 5 && failureRatio >= 0.6
+				return counts.Requests >= defaultCircuitBreakerMinRequests &&
+					failureRatio >= defaultCircuitBreakerFailureRatio
 			},
 		},
 	}
@@ -47,9 +52,16 @@ func NewCircuitBreakerTransport(rt http.RoundTripper, opts *CircuitBreakerTransp
 		opts = DefaultCircuitBreakerTransportOptions()
 	}
 
+	//nolint:bodyclose // gobreaker.Execute owns the response lifecycle and hands the response to the caller.
 	cb := gobreaker.NewCircuitBreaker[*http.Response](opts.Settings)
 	return &CircuitBreakerTransport{
 		base: rt,
 		cb:   cb,
 	}
+}
+
+func (t *CircuitBreakerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return t.cb.Execute(func() (*http.Response, error) {
+		return t.base.RoundTrip(req)
+	})
 }

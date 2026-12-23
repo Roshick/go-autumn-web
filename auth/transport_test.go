@@ -1,3 +1,4 @@
+//nolint:testpackage // the tests exercise unexported internals of the auth package
 package auth
 
 import (
@@ -10,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// MockRoundTripper is a test double for http.RoundTripper
+// MockRoundTripper is a test double for [http.RoundTripper].
 type MockRoundTripper struct {
 	capturedRequest  *http.Request
 	responseToReturn *http.Response
@@ -27,22 +28,25 @@ func (m *MockRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) 
 	}
 	// Default response
 	return &http.Response{
-		StatusCode: 200,
+		StatusCode: http.StatusOK,
 		Body:       http.NoBody,
 		Header:     make(http.Header),
 	}, nil
 }
 
 func TestDefaultBasicAuthTransportOptions(t *testing.T) {
+	t.Parallel()
 	opts := DefaultBasicAuthTransportOptions()
 	require.NotNil(t, opts)
 }
 
 func TestNewBasicAuthTransport(t *testing.T) {
+	t.Parallel()
 	username := "testuser"
 	password := "testpass"
 
 	t.Run("with custom round tripper", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		opts := DefaultBasicAuthTransportOptions()
 
@@ -56,6 +60,7 @@ func TestNewBasicAuthTransport(t *testing.T) {
 	})
 
 	t.Run("with nil round tripper uses default", func(t *testing.T) {
+		t.Parallel()
 		transport := NewBasicAuthTransport(nil, username, password, nil)
 
 		require.NotNil(t, transport)
@@ -66,6 +71,7 @@ func TestNewBasicAuthTransport(t *testing.T) {
 	})
 
 	t.Run("with nil options uses default", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 
 		transport := NewBasicAuthTransport(mockRT, username, password, nil)
@@ -76,14 +82,16 @@ func TestNewBasicAuthTransport(t *testing.T) {
 }
 
 func TestBasicAuthTransport_RoundTrip(t *testing.T) {
+	t.Parallel()
 	username := "testuser"
 	password := "testpass"
 	expectedAuth := base64.StdEncoding.EncodeToString([]byte(username + ":" + password))
 
 	t.Run("adds basic auth header", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{
 			responseToReturn: &http.Response{
-				StatusCode: 200,
+				StatusCode: http.StatusOK,
 				Body:       http.NoBody,
 				Header:     make(http.Header),
 			},
@@ -106,6 +114,7 @@ func TestBasicAuthTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("clones request without modifying original", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		transport := NewBasicAuthTransport(mockRT, username, password, nil)
 
@@ -128,6 +137,7 @@ func TestBasicAuthTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("preserves existing headers", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		transport := NewBasicAuthTransport(mockRT, username, password, nil)
 
@@ -149,6 +159,7 @@ func TestBasicAuthTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("overwrites existing authorization header", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		transport := NewBasicAuthTransport(mockRT, username, password, nil)
 
@@ -165,6 +176,7 @@ func TestBasicAuthTransport_RoundTrip(t *testing.T) {
 	})
 
 	t.Run("propagates errors from underlying transport", func(t *testing.T) {
+		t.Parallel()
 		expectedErr := assert.AnError
 		mockRT := &MockRoundTripper{
 			errorToReturn: expectedErr,
@@ -175,12 +187,13 @@ func TestBasicAuthTransport_RoundTrip(t *testing.T) {
 
 		resp, err := transport.RoundTrip(req)
 
-		assert.Error(t, err)
+		require.Error(t, err)
 		assert.Equal(t, expectedErr, err)
 		assert.Nil(t, resp)
 	})
 
 	t.Run("preserves request context", func(t *testing.T) {
+		t.Parallel()
 		mockRT := &MockRoundTripper{}
 		transport := NewBasicAuthTransport(mockRT, username, password, nil)
 
@@ -198,6 +211,7 @@ func TestBasicAuthTransport_RoundTrip(t *testing.T) {
 }
 
 func TestBasicAuthTransport_ImplementsRoundTripper(t *testing.T) {
+	t.Parallel()
 	transport := NewBasicAuthTransport(nil, "user", "pass", nil)
 
 	// Verify it implements http.RoundTripper interface

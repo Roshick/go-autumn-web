@@ -6,11 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Roshick/go-autumn-web/auth"
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Roshick/go-autumn-web/auth"
 )
 
 // Documents intended behavior: NewContextJWTMiddleware parses with
@@ -21,6 +22,7 @@ import (
 // authflow_probe_test.go). Never use ContextJWTMiddleware alone for trust
 // decisions.
 func TestContextJWTMiddleware_ArbitrarySignatureAccepted(t *testing.T) {
+	t.Parallel()
 	tok, err := jwt.NewBuilder().
 		Subject("attacker").
 		Build()
@@ -54,6 +56,7 @@ func TestContextJWTMiddleware_ArbitrarySignatureAccepted(t *testing.T) {
 
 // Empirical test: an alg=none (completely unsigned) token is also accepted.
 func TestContextJWTMiddleware_AlgNoneAccepted(t *testing.T) {
+	t.Parallel()
 	tok, err := jwt.NewBuilder().Subject("nobody").Build()
 	require.NoError(t, err)
 
@@ -85,6 +88,7 @@ func TestContextJWTMiddleware_AlgNoneAccepted(t *testing.T) {
 
 // Empirical test: even a properly SIGNED but EXPIRED token is accepted.
 func TestContextJWTMiddleware_ExpiredTokenAccepted(t *testing.T) {
+	t.Parallel()
 	tok, err := jwt.NewBuilder().
 		Subject("user").
 		Expiration(time.Now().Add(-24 * time.Hour)).
@@ -115,6 +119,7 @@ func TestContextJWTMiddleware_ExpiredTokenAccepted(t *testing.T) {
 // Informational: middleware passes through silently when no Authorization header,
 // leaving no token in context (downstream must nil-check).
 func TestContextJWTMiddleware_NoHeaderPassthrough(t *testing.T) {
+	t.Parallel()
 	middleware := auth.NewContextJWTMiddleware(nil)
 	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Nil(t, auth.JWTFromContext(r.Context()), "no token expected in context")
@@ -129,6 +134,7 @@ func TestContextJWTMiddleware_NoHeaderPassthrough(t *testing.T) {
 
 // Timing check for basic auth: username enumeration via timing.
 func TestAllowBasicAuthUser_TimingAttackUsernameEnumeration(t *testing.T) {
+	t.Parallel()
 	authFn := auth.AllowBasicAuthUser(auth.AllowBasicAuthUserOptions{
 		Username: "admin",
 		Password: "secret123",
@@ -142,7 +148,7 @@ func TestAllowBasicAuthUser_TimingAttackUsernameEnumeration(t *testing.T) {
 
 	timeIt := func(req *http.Request) time.Duration {
 		start := time.Now()
-		for i := 0; i < 10000; i++ {
+		for range 10000 {
 			authFn(req)
 		}
 		return time.Since(start)
