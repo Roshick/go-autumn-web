@@ -1,5 +1,5 @@
-github.com/Roshick/go-autumn-slog v0.5.6 h1:deD7T8PJmxIeEDQ9qtnqs8JvUfP3Pwebq0auqXm1AK4=
-github.com/Roshick/go-autumn-slog v0.5.6/go.mod h1:rLdUFlJ03Z3vkjYIk4f3XtMxtwqtDIz2LV4PE0/IurA=
+github.com/Roshick/go-autumn-slog v0.5.7 h1:feeKTiJD6m6M01aGVwFV5iyIh0RmSGykrox6JAT0DZE=
+github.com/Roshick/go-autumn-slog v0.5.7/go.mod h1:rLdUFlJ03Z3vkjYIk4f3XtMxtwqtDIz2LV4PE0/IurA=
 github.com/StephanHCB/go-autumn-logging v0.4.0 h1:/EC41JJBi1Ao8eFmx4jReokJsbKsRoMoGTaCJZ/Nins=
 github.com/StephanHCB/go-autumn-logging v0.4.0/go.mod h1:dPABYdECU3XrFib03uXbQFVLftUP5c4YaKSineiw37U=
 github.com/ajg/form v1.5.1 h1:t9c7v8JUKu/XxOGBU0yjNpaMloxGEJhUkqFRq0ibGeU=
