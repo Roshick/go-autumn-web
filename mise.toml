@@ -1,2 +1,19 @@
 [tools]
-go = "1.27.5"
+go = "1.26.10"
+golangci-lint = "2.16.0"
+
+[tasks.fmt]
+description = "Check gofmt formatting (mirrors CI)"
+run = 'out="$(gofmt -l .)"; if [ -n "$out" ]; then echo "$out"; gofmt -d .; exit 1; fi'
+
+[tasks.lint]
+description = "Run golangci-lint (the golangci-config workflow keeps the CI pin in sync)"
+run = "golangci-lint run --timeout 5m"
+
+[tasks.test]
+description = "Run vet + unit tests with GOEXPERIMENT=jsonv2 (mirrors CI)"
+run = "go vet ./... && GOEXPERIMENT=jsonv2 go test ./..."
+
+[tasks.test-race]
+description = "Run unit tests with the race detector (mirrors CI)"
+run = "GOEXPERIMENT=jsonv2 go test -race ./..."
