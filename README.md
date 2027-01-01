@@ -4,11 +4,11 @@ A comprehensive Go HTTP middleware library providing essential components for bu
 
 [![Go Version](https://img.shields.io/badge/go-1.26.10%2B-blue.svg)](https://golang.org/dl/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Tests](https://github.com/Roshick/go-autumn-web/workflows/Tests/badge.svg)](https://github.com/Roshick/go-autumn-web/actions)
+[![Build](https://github.com/Roshick/go-autumn-web/actions/workflows/build.yaml/badge.svg)](https://github.com/Roshick/go-autumn-web/actions/workflows/build.yaml)
 
 ## Features
 
-- 🔐 **Authentication & Authorization** - JWT, Basic Auth, and permission-based middleware
+- 🔐 **Authentication & Authorization** - JWT and Basic Auth with pluggable authenticators
 - 📊 **Metrics & Monitoring** - OpenTelemetry integration for request metrics
 - 🔒 **Security** - CORS middleware with secure defaults, and input validation
 - 📝 **Logging** - Structured logging with context propagation
@@ -65,7 +65,11 @@ func main() {
 
 ### 🔐 Authentication (`auth`)
 
-Provides JWT and Basic Authentication middleware with flexible authorization functions.
+Provides JWT and Basic Authentication middleware built around pluggable
+authenticators. An `auth.Authenticator` validates a request and returns the
+`auth.Principal` it authenticates; `NewAuthorizationMiddleware` stores that
+principal in the request context in the same step — there is no second
+middleware to re-parse an accepted token.
 
 ```go
 import "github.com/Roshick/go-autumn-web/auth"
@@ -88,51 +92,37 @@ jwksAuth := auth.AllowBearerTokenUser(auth.AllowBearerTokenUserOptions{
     )},
 })
 
-// Authorization Middleware
+// Authorization middleware: tries each authenticator in order; the first
+// accepted principal is placed into the request context.
 r.Use(auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
-    AuthorizationFns: []auth.AuthorizationFn{basicAuth, jwtAuth, jwksAuth},
+    Authenticators: []auth.Authenticator{jwtAuth, jwksAuth, basicAuth},
 }))
 
-// Permission Middleware
-r.Use(auth.NewPermissionMiddleware(&auth.PermissionMiddlewareOptions{
-    PermissionFns: []auth.PermissionFn{
-        func(req *http.Request) bool {
-            // Custom permission logic
-            return true
-        },
-    },
-}))
+// In your handler
+func handleUser(w http.ResponseWriter, r *http.Request) {
+    principal := auth.PrincipalFromContext(r.Context())
+    if principal == nil {
+        // no authorization middleware ran, or nothing accepted the request
+        http.Error(w, "unauthorized", http.StatusUnauthorized)
+        return
+    }
+    // principal.Subject is the username (basic auth) or the token "sub"
+    // claim (bearer auth); principal.JWT holds the verified token.
+}
 ```
 
-#### ⚠️ JWT verification and `ContextJWTMiddleware`
+The middleware fails closed: with no authenticators configured it defaults to
+`auth.RejectAll()`, and a rejected request is answered with the configured
+error response (default: `401 Authentication Required`) while the joined
+rejection reasons are recorded in the audit log.
 
-`NewContextJWTMiddleware` only **parses** the bearer token and puts it into
-the request context (`auth.JWTFromContext`) — it does **not** verify the
-signature. This is by design: it exists so handlers do not have to re-parse an
-already verified token.
-
-**Verification is done by `AuthorizationMiddleware` with a verifying
-`AllowBearerTokenUser`** (i.e. `jwt.WithKey(...)` or
-`jwt.WithKeyProvider(...)` in the parse options). Compose them in that order
-and the pipeline fails closed — unverified tokens never reach your handlers:
-
-```go
-// 1. Verify the token cryptographically (rejects forged / unsigned tokens)
-r.Use(auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
-    AuthorizationFns: []auth.AuthorizationFn{
-        auth.AllowBearerTokenUser(auth.AllowBearerTokenUserOptions{
-            ParseOptions: []jwt.ParseOption{jwt.WithKey(jwa.HS256(), []byte("secret"))},
-        }),
-    },
-}))
-
-// 2. Put the (now verified) token into the request context
-r.Use(auth.NewContextJWTMiddleware(nil))
-```
-
-Never make authorization or trust decisions based on a token placed in the
-context by `ContextJWTMiddleware` **without** a verifying authorization
-function in front of it.
+**Security notes:**
+- ✅ Basic auth credentials are compared in constant time over SHA-256 hashes
+- ✅ `AllowBearerTokenUser` only verifies what its `ParseOptions` say: pass
+  `jwt.WithKey(...)` or `jwt.WithKeyProvider(...)`; with no parse options jwx
+  refuses to accept tokens, so an unconfigured authenticator fails closed
+- ✅ Rejections never trust client input; rejection reasons are logged
+  server-side only
 
 ### 🔒 Security (`security`)
 
@@ -157,6 +147,7 @@ r.Use(security.NewCORSMiddleware(nil))
 - ✅ Prevents wildcard origin with credentials (security vulnerability)
 - ✅ Intercepts only real preflight requests (`OPTIONS` + `Access-Control-Request-Method`); plain `OPTIONS` requests reach your handler
 - ✅ Validates `Access-Control-Request-Headers` against the allowed header list (rejects unknown headers with 403)
+- ✅ Validates `Access-Control-Request-Method` against the advertised method list (rejects methods like `TRACE` with 403, never caches them)
 - ✅ Configurable preflight caching via `Max-Age` (set only on real preflights)
 - ✅ Sets `Vary: Origin` when `AllowOrigin` is not the wildcard `*`
 
