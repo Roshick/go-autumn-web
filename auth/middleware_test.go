@@ -54,26 +54,35 @@ func TestAllowBasicAuthUser(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			authFn := AllowBasicAuthUser(tt.options)
+			authenticator := AllowBasicAuthUser(tt.options)
 
 			req := httptest.NewRequest(http.MethodGet, "/", nil)
 			if tt.authHeader != "" {
 				req.Header.Set("Authorization", tt.authHeader)
 			}
 
-			result := authFn(req)
-			assert.Equal(t, tt.expectedResult, result)
+			principal, err := authenticator(req)
+			if tt.expectedResult {
+				require.NoError(t, err)
+				require.NotNil(t, principal)
+				assert.Equal(t, tt.options.Username, principal.Subject)
+				assert.Nil(t, principal.JWT, "basic auth produces no JWT")
+			} else {
+				require.Error(t, err)
+				assert.Nil(t, principal)
+			}
 		})
 	}
 }
 
 func TestRejectAll(t *testing.T) {
 	t.Parallel()
-	authFn := RejectAll()
+	authenticator := RejectAll()
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 
-	result := authFn(req)
-	assert.False(t, result)
+	principal, err := authenticator(req)
+	require.Error(t, err)
+	assert.Nil(t, principal)
 }
 
 func TestDefaultAuthorizationMiddlewareOptions(t *testing.T) {
@@ -81,7 +90,7 @@ func TestDefaultAuthorizationMiddlewareOptions(t *testing.T) {
 	opts := DefaultAuthorizationMiddlewareOptions()
 
 	require.NotNil(t, opts)
-	assert.Len(t, opts.AuthorizationFns, 1)
+	assert.Len(t, opts.Authenticators, 1)
 	assert.NotNil(t, opts.ErrorResponse)
 }
 
@@ -93,19 +102,23 @@ func TestNewAuthorizationMiddleware(t *testing.T) {
 		assert.NotNil(t, middleware)
 	})
 
-	t.Run("authorization success", func(t *testing.T) {
+	t.Run("authorization success stores principal in context", func(t *testing.T) {
 		t.Parallel()
 		opts := &AuthorizationMiddlewareOptions{
-			AuthorizationFns: []AuthorizationFn{
-				func(*http.Request) bool { return true },
+			Authenticators: []Authenticator{
+				func(_ *http.Request) (*Principal, error) {
+					return &Principal{Subject: "testuser"}, nil
+				},
 			},
 		}
 
 		middleware := NewAuthorizationMiddleware(opts)
 
+		var seenPrincipal *Principal
 		handlerCalled := false
-		testHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		testHandler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			handlerCalled = true
+			seenPrincipal = PrincipalFromContext(req.Context())
 			w.WriteHeader(http.StatusOK)
 		})
 
@@ -116,15 +129,19 @@ func TestNewAuthorizationMiddleware(t *testing.T) {
 
 		assert.True(t, handlerCalled)
 		assert.Equal(t, http.StatusOK, rr.Code)
+		require.NotNil(t, seenPrincipal)
+		assert.Equal(t, "testuser", seenPrincipal.Subject)
 	})
 
 	t.Run("authorization failure", func(t *testing.T) {
 		t.Parallel()
 		opts := &AuthorizationMiddlewareOptions{
-			AuthorizationFns: []AuthorizationFn{
-				func(*http.Request) bool { return false },
+			Authenticators: []Authenticator{
+				func(_ *http.Request) (*Principal, error) {
+					return nil, assert.AnError
+				},
 			},
-			ErrorResponse: DefaultAuthorizationMiddlewareOptions().ErrorResponse, // Add missing ErrorResponse
+			ErrorResponse: DefaultAuthorizationMiddlewareOptions().ErrorResponse,
 		}
 
 		middleware := NewAuthorizationMiddleware(opts)
@@ -143,12 +160,16 @@ func TestNewAuthorizationMiddleware(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, rr.Code)
 	})
 
-	t.Run("multiple authorization functions", func(t *testing.T) {
+	t.Run("multiple authenticators, second succeeds", func(t *testing.T) {
 		t.Parallel()
 		opts := &AuthorizationMiddlewareOptions{
-			AuthorizationFns: []AuthorizationFn{
-				func(*http.Request) bool { return false }, // First one fails
-				func(*http.Request) bool { return true },  // Second one succeeds
+			Authenticators: []Authenticator{
+				func(_ *http.Request) (*Principal, error) {
+					return nil, assert.AnError // first one rejects
+				},
+				func(_ *http.Request) (*Principal, error) {
+					return &Principal{Subject: "second"}, nil
+				},
 			},
 		}
 
@@ -167,5 +188,33 @@ func TestNewAuthorizationMiddleware(t *testing.T) {
 
 		assert.True(t, handlerCalled)
 		assert.Equal(t, http.StatusOK, rr.Code)
+	})
+
+	t.Run("nil principal without error is treated as failure", func(t *testing.T) {
+		t.Parallel()
+		opts := &AuthorizationMiddlewareOptions{
+			Authenticators: []Authenticator{
+				func(_ *http.Request) (*Principal, error) {
+					//nolint:nilnil // the whole point of the test: the middleware must treat (nil, nil) as a failure
+					return nil, nil // broken authenticator: no principal, no error
+				},
+			},
+			ErrorResponse: DefaultAuthorizationMiddlewareOptions().ErrorResponse,
+		}
+
+		middleware := NewAuthorizationMiddleware(opts)
+
+		handlerCalled := false
+		testHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+			handlerCalled = true
+		})
+
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		rr := httptest.NewRecorder()
+
+		middleware(testHandler).ServeHTTP(rr, req)
+
+		assert.False(t, handlerCalled, "middleware must fail closed")
+		assert.Equal(t, http.StatusUnauthorized, rr.Code)
 	})
 }

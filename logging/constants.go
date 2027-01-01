@@ -12,4 +12,5 @@ const (
 	LogFieldPanicValue     = "panic-value"
 	LogFieldTraceID        = "trace-id"
 	LogFieldSpanID         = "span-id"
+	LogFieldReason         = "reason"
 )

@@ -7,6 +7,7 @@ package auth_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -107,6 +108,11 @@ func restoreLogger(logger auloggingapi.LoggingImplementation) func() {
 
 // ---- tests -----------------------------------------------------------------
 
+var (
+	errFirst  = errors.New("first rejected")
+	errSecond = errors.New("second rejected")
+)
+
 //
 //nolint:paralleltest // must stay sequential: it swaps the global aulogging.Logger while parallel tests in this package log foreign entries into it
 func TestAuthorizationMiddleware_LogsFailureOnRejectedRequest(t *testing.T) {
@@ -131,6 +137,8 @@ func TestAuthorizationMiddleware_LogsFailureOnRejectedRequest(t *testing.T) {
 	assert.Equal(t, http.MethodGet, (*entries)[0].fields["request-method"])
 	assert.Equal(t, "/secret", (*entries)[0].fields["url-path"])
 	assert.Equal(t, "probe-agent", (*entries)[0].fields["user-agent"])
+	assert.Contains(t, (*entries)[0].fields["reason"], "all authentication methods rejected",
+		"audit entry must carry the rejection reason")
 }
 
 //
@@ -139,7 +147,11 @@ func TestAuthorizationMiddleware_NoLogOnSuccessfulRequest(t *testing.T) {
 	entries := useFakeLogger(t)
 
 	mw := auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
-		AuthorizationFns: []auth.AuthorizationFn{func(_ *http.Request) bool { return true }},
+		Authenticators: []auth.Authenticator{
+			func(_ *http.Request) (*auth.Principal, error) {
+				return &auth.Principal{Subject: "ok"}, nil
+			},
+		},
 	})(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
 
 	mw.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
@@ -153,17 +165,20 @@ func TestAuthorizationMiddleware_LogsOncePerRejectedRequest(t *testing.T) {
 	entries := useFakeLogger(t)
 
 	mw := auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
-		AuthorizationFns: []auth.AuthorizationFn{
-			func(_ *http.Request) bool { return false },
-			func(_ *http.Request) bool { return false },
+		Authenticators: []auth.Authenticator{
+			func(_ *http.Request) (*auth.Principal, error) { return nil, errFirst },
+			func(_ *http.Request) (*auth.Principal, error) { return nil, errSecond },
 		},
 	})(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
 
 	mw.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/a", nil))
 	mw.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/b", nil))
 
-	require.Len(t, *entries, 2, "one audit entry per rejected request, not per failed AuthorizationFn")
+	require.Len(t, *entries, 2, "one audit entry per rejected request, not per failed Authenticator")
 	assert.Equal(t, "warn", (*entries)[0].level)
 	assert.Equal(t, "/a", (*entries)[0].fields["url-path"])
 	assert.Equal(t, "/b", (*entries)[1].fields["url-path"])
+	assert.Contains(t, (*entries)[0].fields["reason"], "first rejected")
+	assert.Contains(t, (*entries)[0].fields["reason"], "second rejected",
+		"audit entry must join all rejection reasons")
 }
