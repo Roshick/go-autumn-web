@@ -46,12 +46,29 @@ func DefaultContextCancellationLoggerMiddlewareOptions() *ContextCancellationLog
 	}
 }
 
+// withContextCancellationLoggerMiddlewareDefaults returns an options struct
+// that is never nil and whose zero-valued fields are filled with the
+// defaults. This makes a caller-supplied
+// &ContextCancellationLoggerMiddlewareOptions{} behave like the default
+// instead of logging cancellation messages with an empty context name.
+func withContextCancellationLoggerMiddlewareDefaults(
+	opts *ContextCancellationLoggerMiddlewareOptions,
+) *ContextCancellationLoggerMiddlewareOptions {
+	defaults := DefaultContextCancellationLoggerMiddlewareOptions()
+	if opts == nil {
+		return defaults
+	}
+	effective := *opts
+	if effective.Description == "" {
+		effective.Description = defaults.Description
+	}
+	return &effective
+}
+
 func NewContextCancellationLoggerMiddleware(
 	opts *ContextCancellationLoggerMiddlewareOptions,
 ) func(http.Handler) http.Handler {
-	if opts == nil {
-		opts = DefaultContextCancellationLoggerMiddlewareOptions()
-	}
+	opts = withContextCancellationLoggerMiddlewareDefaults(opts)
 
 	return func(next http.Handler) http.Handler {
 		fn := func(w http.ResponseWriter, req *http.Request) {

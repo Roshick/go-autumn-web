@@ -121,17 +121,15 @@ type RequestIDLoggerMiddlewareOptions struct {
 	LogFieldName string
 }
 
-func DefaultRequestIDLoggerMiddlewareOptions() RequestIDLoggerMiddlewareOptions {
-	return RequestIDLoggerMiddlewareOptions{
+func DefaultRequestIDLoggerMiddlewareOptions() *RequestIDLoggerMiddlewareOptions {
+	return &RequestIDLoggerMiddlewareOptions{
 		LogFieldName: logging.LogFieldRequestID,
 	}
 }
 
 func NewRequestIDLoggerMiddleware(opts *RequestIDLoggerMiddlewareOptions) func(next http.Handler) http.Handler {
 	if opts == nil {
-		opts = &RequestIDLoggerMiddlewareOptions{
-			LogFieldName: logging.LogFieldRequestID,
-		}
+		opts = DefaultRequestIDLoggerMiddlewareOptions()
 	}
 
 	return func(next http.Handler) http.Handler {

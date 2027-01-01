@@ -4,11 +4,11 @@ A comprehensive Go HTTP middleware library providing essential components for bu
 
 [![Go Version](https://img.shields.io/badge/go-1.26.10%2B-blue.svg)](https://golang.org/dl/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Tests](https://github.com/Roshick/go-autumn-web/workflows/Tests/badge.svg)](https://github.com/Roshick/go-autumn-web/actions)
+[![Build](https://github.com/Roshick/go-autumn-web/actions/workflows/build.yaml/badge.svg)](https://github.com/Roshick/go-autumn-web/actions/workflows/build.yaml)
 
 ## Features
 
-- 🔐 **Authentication & Authorization** - JWT, Basic Auth, and permission-based middleware
+- 🔐 **Authentication & Authorization** - JWT and Basic Auth with pluggable authenticators
 - 📊 **Metrics & Monitoring** - OpenTelemetry integration for request metrics
 - 🔒 **Security** - CORS middleware with secure defaults, and input validation
 - 📝 **Logging** - Structured logging with context propagation
@@ -92,17 +92,13 @@ jwksAuth := auth.AllowBearerTokenUser(auth.AllowBearerTokenUserOptions{
 r.Use(auth.NewAuthorizationMiddleware(&auth.AuthorizationMiddlewareOptions{
     AuthorizationFns: []auth.AuthorizationFn{basicAuth, jwtAuth, jwksAuth},
 }))
-
-// Permission Middleware
-r.Use(auth.NewPermissionMiddleware(&auth.PermissionMiddlewareOptions{
-    PermissionFns: []auth.PermissionFn{
-        func(req *http.Request) bool {
-            // Custom permission logic
-            return true
-        },
-    },
-}))
 ```
+
+**Security notes:**
+- ✅ Basic auth credentials are compared in constant time over SHA-256 hashes
+- ✅ With no authorization functions configured the middleware defaults to
+  `auth.RejectAll()` and fails closed
+- ✅ Client-supplied data is never trusted for log fields
 
 #### ⚠️ JWT verification and `ContextJWTMiddleware`
 
@@ -157,6 +153,7 @@ r.Use(security.NewCORSMiddleware(nil))
 - ✅ Prevents wildcard origin with credentials (security vulnerability)
 - ✅ Intercepts only real preflight requests (`OPTIONS` + `Access-Control-Request-Method`); plain `OPTIONS` requests reach your handler
 - ✅ Validates `Access-Control-Request-Headers` against the allowed header list (rejects unknown headers with 403)
+- ✅ Validates `Access-Control-Request-Method` against the advertised method list (rejects methods like `TRACE` with 403, never caches them)
 - ✅ Configurable preflight caching via `Max-Age` (set only on real preflights)
 - ✅ Sets `Vary: Origin` when `AllowOrigin` is not the wildcard `*`
 
