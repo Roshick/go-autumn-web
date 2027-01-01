@@ -88,3 +88,26 @@ func TestNewContextCancellationLoggerMiddleware(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rr.Code)
 	})
 }
+
+func TestWithContextCancellationLoggerMiddlewareDefaults(t *testing.T) {
+	t.Parallel()
+	t.Run("nil options get defaults", func(t *testing.T) {
+		t.Parallel()
+		opts := withContextCancellationLoggerMiddlewareDefaults(nil)
+		assert.Equal(t, "default", opts.Description)
+	})
+
+	t.Run("empty Description falls back to default", func(t *testing.T) {
+		t.Parallel()
+		opts := withContextCancellationLoggerMiddlewareDefaults(&ContextCancellationLoggerMiddlewareOptions{})
+		assert.Equal(t, "default", opts.Description)
+	})
+
+	t.Run("explicit Description is kept", func(t *testing.T) {
+		t.Parallel()
+		opts := withContextCancellationLoggerMiddlewareDefaults(
+			&ContextCancellationLoggerMiddlewareOptions{Description: "my-context"},
+		)
+		assert.Equal(t, "my-context", opts.Description)
+	})
+}
