@@ -2,6 +2,7 @@ package security
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -44,6 +45,22 @@ func allowedPreflightHeaders(opts *CORSMiddlewareOptions) map[string]struct{} {
 	return allowed
 }
 
+// allowedPreflightMethods returns the HTTP methods a CORS preflight may ask
+// for. Keep in sync with the Access-Control-Allow-Methods list written by
+// writeCORSHeaders: the preflight check rejects any requested method that is
+// not on this list, so a browser can never get a 204 preflight for a method
+// the policy does not actually allow.
+func allowedPreflightMethods() []string {
+	return []string{
+		http.MethodGet,
+		http.MethodHead,
+		http.MethodPost,
+		http.MethodPut,
+		http.MethodPatch,
+		http.MethodDelete,
+	}
+}
+
 // writeCORSHeaders sets the shared CORS response headers.
 func writeCORSHeaders(w http.ResponseWriter, opts *CORSMiddlewareOptions) {
 	// Responses differ per Origin whenever the allowed origin is not
@@ -54,14 +71,7 @@ func writeCORSHeaders(w http.ResponseWriter, opts *CORSMiddlewareOptions) {
 
 	w.Header().Set(header.AccessControlAllowOrigin, opts.AllowOrigin)
 
-	w.Header().Set(header.AccessControlAllowMethods, strings.Join([]string{
-		http.MethodGet,
-		http.MethodHead,
-		http.MethodPost,
-		http.MethodPut,
-		http.MethodPatch,
-		http.MethodDelete,
-	}, ", "))
+	w.Header().Set(header.AccessControlAllowMethods, strings.Join(allowedPreflightMethods(), ", "))
 
 	w.Header().Set(header.AccessControlAllowHeaders, strings.Join(append([]string{
 		header.Accept,
@@ -106,6 +116,19 @@ func disallowedPreflightHeader(req *http.Request, allowed map[string]struct{}) s
 	return ""
 }
 
+// disallowedPreflightMethod returns the requested method when it is not on
+// the allow list, or an empty string when it is allowed. Rejecting early
+// keeps the preflight response symmetric with the disallowed-header check:
+// a method the policy never advertises (e.g. TRACE) must not get a 204
+// preflight with a cached max-age.
+func disallowedPreflightMethod(req *http.Request) string {
+	requested := strings.ToUpper(strings.TrimSpace(req.Header.Get(header.AccessControlRequestMethod)))
+	if slices.Contains(allowedPreflightMethods(), requested) {
+		return ""
+	}
+	return requested
+}
+
 // writePreflightCacheControl advertises how long the preflight may be cached.
 func writePreflightCacheControl(w http.ResponseWriter, opts *CORSMiddlewareOptions) {
 	// Preflight cache control only applies to real preflights.
@@ -130,6 +153,15 @@ func NewCORSMiddleware(opts *CORSMiddlewareOptions) func(next http.Handler) http
 			writeCORSHeaders(w, opts)
 
 			if isPreflight(req) {
+				if offender := disallowedPreflightMethod(req); offender != "" {
+					http.Error(
+						w,
+						"requested method not allowed by CORS policy: "+offender,
+						http.StatusForbidden,
+					)
+					return
+				}
+
 				if offender := disallowedPreflightHeader(req, allowedRequestHeaders); offender != "" {
 					http.Error(
 						w,

@@ -107,6 +107,44 @@ func TestNewCORSMiddleware(t *testing.T) {
 		assert.Equal(t, "3600", rr.Header().Get("Access-Control-Max-Age"))
 	})
 
+	t.Run("preflight with disallowed method is rejected", func(t *testing.T) {
+		t.Parallel()
+		opts := DefaultCORSMiddlewareOptions()
+		middleware := NewCORSMiddleware(opts)
+
+		handlerCalled := false
+		testHandler := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+			handlerCalled = true
+		})
+
+		req := httptest.NewRequest(http.MethodOptions, "/", nil)
+		req.Header.Set("Access-Control-Request-Method", http.MethodTrace)
+		rr := httptest.NewRecorder()
+
+		middleware(testHandler).ServeHTTP(rr, req)
+
+		// A method outside the advertised allow list must be rejected with
+		// 403, never cached, and never reach the handler.
+		assert.False(t, handlerCalled)
+		assert.Equal(t, http.StatusForbidden, rr.Code)
+		assert.Empty(t, rr.Header().Get("Access-Control-Max-Age"),
+			"rejected preflights must not be cached")
+	})
+
+	t.Run("preflight method check is case-insensitive", func(t *testing.T) {
+		t.Parallel()
+		opts := DefaultCORSMiddlewareOptions()
+		middleware := NewCORSMiddleware(opts)
+
+		req := httptest.NewRequest(http.MethodOptions, "/", nil)
+		req.Header.Set("Access-Control-Request-Method", "patch")
+		rr := httptest.NewRecorder()
+
+		middleware(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {})).ServeHTTP(rr, req)
+
+		assert.Equal(t, http.StatusNoContent, rr.Code)
+	})
+
 	t.Run("custom origin", func(t *testing.T) {
 		t.Parallel()
 		opts := &CORSMiddlewareOptions{
